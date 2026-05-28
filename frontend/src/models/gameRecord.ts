@@ -1,3 +1,8 @@
+import type {
+  MemoryCard,
+  MemoryCardDifficultyConfig,
+} from './memoryCard'
+
 export type GameType = 'echo' | 'memory_card'
 
 export interface GameRecord {
@@ -23,6 +28,8 @@ export interface StartGameSuccessResponse {
   success: true
   message: string
   game_record: GameRecord
+  memory_card_config?: MemoryCardDifficultyConfig
+  memory_cards?: MemoryCard[]
 }
 
 export interface GameRecordErrorResponse {

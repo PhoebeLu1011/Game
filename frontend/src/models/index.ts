@@ -52,10 +52,17 @@ export type {
   MazeCell,
   MazeCellType,
   MazePosition,
-  MemoryCard,
   MemoryCardGameState,
   RewardSummary,
 } from './gameState'
+
+export type {
+  MemoryCard,
+  MemoryCardDifficulty,
+  MemoryCardDifficultyConfig,
+  MemoryCardStatus,
+  MemoryCardType,
+} from './memoryCard'
 
 export type {
   AuthErrorResponse,

@@ -1,5 +1,9 @@
 import type { AlarmEvent } from './alarmEvent'
 import type { GameRecord, GameType } from './gameRecord'
+import type {
+  MemoryCard,
+  MemoryCardDifficultyConfig,
+} from './memoryCard'
 import type { UserProfile } from './userProfile'
 
 export interface MazePosition {
@@ -30,18 +34,20 @@ export interface EchoGameState {
   isSubmitting: boolean
 }
 
-export interface MemoryCard {
-  id: string
-  value: string
-  isFlipped: boolean
-  isMatched: boolean
-}
-
 export interface MemoryCardGameState {
   cards: MemoryCard[]
+  config: MemoryCardDifficultyConfig
   flippedCardIds: string[]
   matchedPairs: number
   moves: number
+  mistakes: number
+  combo: number
+  maxCombo: number
+  timeRemaining: number
+  isLocked: boolean
+  isShuffling: boolean
+  isBlurred: boolean
+  isCompleted: boolean
   isSubmitting: boolean
 }
 

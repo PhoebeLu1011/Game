@@ -35,9 +35,10 @@ export interface TriggerAlarmSuccessResponse {
 
 export interface SubmitChallengePayload {
   game_record_id: number
-  is_success: boolean
-  score: number
-  attempts: number
+  moves: number
+  mistakes: number
+  max_combo: number
+  completed_card_ids: string[]
 }
 
 export interface SubmitChallengeSuccessResponse {
