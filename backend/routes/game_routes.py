@@ -3,6 +3,7 @@ from flask import Blueprint, jsonify, request
 from db import get_db_connection
 from repositories.alarm_event_repository import AlarmEventRepository
 from repositories.game_record_repository import GameRecordRepository
+from repositories.maze_game_repository import MazeGameRepository
 from repositories.memory_card_game_repository import MemoryCardGameRepository
 from repositories.user_profile_repository import UserProfileRepository
 from services.game_service import GameService
@@ -33,11 +34,13 @@ def start_game():
     game_record_repository = GameRecordRepository(conn)
     user_profile_repository = UserProfileRepository(conn)
     memory_card_game_repository = MemoryCardGameRepository(conn)
+    maze_game_repository = MazeGameRepository(conn)
     game_service = GameService(
         alarm_event_repository,
         game_record_repository,
         user_profile_repository,
-        memory_card_game_repository
+        memory_card_game_repository,
+        maze_game_repository
     )
     result = game_service.start_game(alarm_event_id, game_type)
     conn.close()
@@ -55,11 +58,13 @@ def submit_challenge():
     game_record_repository = GameRecordRepository(conn)
     user_profile_repository = UserProfileRepository(conn)
     memory_card_game_repository = MemoryCardGameRepository(conn)
+    maze_game_repository = MazeGameRepository(conn)
     game_service = GameService(
         alarm_event_repository,
         game_record_repository,
         user_profile_repository,
-        memory_card_game_repository
+        memory_card_game_repository,
+        maze_game_repository
     )
     result = game_service.submit_challenge(data)
     conn.close()

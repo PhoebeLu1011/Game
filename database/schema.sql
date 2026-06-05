@@ -117,3 +117,33 @@ CREATE TABLE IF NOT EXISTS memory_card_games (
     CHECK (trap_count >= 0),
     CHECK (time_limit > 0)
 );
+
+CREATE TABLE IF NOT EXISTS maze_games (
+    id SERIAL PRIMARY KEY,
+    game_record_id INTEGER NOT NULL UNIQUE REFERENCES game_records(id) ON DELETE CASCADE,
+
+    maze_type VARCHAR(20) NOT NULL,
+    difficulty INTEGER NOT NULL,
+    rows INTEGER NOT NULL,
+    cols INTEGER NOT NULL,
+    start_row INTEGER NOT NULL,
+    start_col INTEGER NOT NULL,
+    exit_row INTEGER NOT NULL,
+    exit_col INTEGER NOT NULL,
+    grid JSONB NOT NULL,
+    echo_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    visible_radius INTEGER,
+    time_limit INTEGER NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    CHECK (maze_type IN ('normal', 'echo')),
+    CHECK (difficulty >= 1 AND difficulty <= 5),
+    CHECK (rows > 0),
+    CHECK (cols > 0),
+    CHECK (start_row >= 0),
+    CHECK (start_col >= 0),
+    CHECK (exit_row >= 0),
+    CHECK (exit_col >= 0),
+    CHECK (visible_radius IS NULL OR visible_radius > 0),
+    CHECK (time_limit > 0)
+);
