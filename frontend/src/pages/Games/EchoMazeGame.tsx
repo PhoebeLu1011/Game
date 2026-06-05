@@ -173,7 +173,7 @@ export default function EchoMazeGame() {
             <p style={{ fontSize: '0.85rem', lineHeight: '1.7', color: 'var(--text-dim)' }}>
               前方視覺已被屏障。白點為你的座標，找到 <strong>EXIT</strong> 執行核心打擊。<br/><br/>
               <strong>回聲秒數越長 = 前方路越深</strong><br/>
-              <strong>無聲音響起 = 撞牆</strong><br/>
+              <strong>回聲馬上響起 = 撞牆</strong><br/>
             </p>
             <button className="game-btn" style={{ width: '100%', marginTop: '20px', background: 'var(--accent)' }} onClick={() => setShowStory(false)}>初始化系統</button>
           </div>

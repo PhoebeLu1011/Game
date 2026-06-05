@@ -64,7 +64,7 @@ export default function AlarmDashboard() {
               <input type="time" value={tempTime} onChange={(e) => setTempTime(e.target.value)} style={{ width: '100%', fontSize: '2.5rem', background: '#000', color: 'var(--primary)', border: '2px solid var(--primary)', padding: '10px', textAlign: 'center', borderRadius: '12px' }} />
               <div style={{ position: 'absolute', right: '15px', top: '50%', transform: 'translateY(-50%)', color: 'var(--primary)', pointerEvents: 'none', fontSize: '0.8rem' }}>▼</div>
             </div>
-            <input className="input-field" placeholder="標籤 (例如：擊敗哥吉拉)" value={tempLabel} onChange={(e) => setTempLabel(e.target.value)} />
+            <input className="input-field" placeholder="標籤 (例如：擊敗怪獸)" value={tempLabel} onChange={(e) => setTempLabel(e.target.value)} />
             <button className="game-btn" style={{ width: '100%' }} onClick={handleAdd}>確認新增</button>
             <button style={{ width: '100%', background: 'none', color: '#fff', border: 'none', marginTop: '15px', cursor: 'pointer' }} onClick={() => setIsModalOpen(false)}>取消</button>
           </div>
