@@ -1,6 +1,6 @@
 from dataclasses import dataclass
-from datetime import date, time, datetime
-from typing import Optional, List
+from datetime import time, datetime
+from typing import Optional
 
 
 @dataclass
@@ -8,13 +8,8 @@ class Alarm:
     id: Optional[int]
     user_id: int
     alarm_time: time
+    alarm_sound_id: Optional[int] = None
     label: Optional[str] = None
     is_active: bool = True
-
-    repeat_type: str = "once"
-    repeat_days: Optional[List[int]] = None
-
-    alarm_date: Optional[date] = None
-    repeat_until: Optional[date] = None
 
     created_at: Optional[datetime] = None

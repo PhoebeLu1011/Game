@@ -20,14 +20,14 @@ class AlarmEventRepository:
             max_monster_hp=row[7],
             failed_attempts=row[8],
             wake_again_at=row[9],
-            completed_at=row[10]
+            completed_at=row[10],
+            ring_started_at=row[11],
+            ring_deadline_at=row[12],
+            trigger_date=row[13],
         )
 
-    def create(self, alarm_id: int, user_id: int):
-        sql = """
-        INSERT INTO alarm_events (alarm_id, user_id)
-        VALUES (%s, %s)
-        RETURNING
+    def _returning_columns(self):
+        return """
             id,
             alarm_id,
             user_id,
@@ -38,30 +38,42 @@ class AlarmEventRepository:
             max_monster_hp,
             failed_attempts,
             wake_again_at,
-            completed_at;
+            completed_at,
+            ring_started_at,
+            ring_deadline_at,
+            trigger_date
         """
 
+    def create(self, alarm_id: int, user_id: int, ring_seconds: int):
+        sql = """
+        INSERT INTO alarm_events (
+            alarm_id,
+            user_id,
+            ring_started_at,
+            ring_deadline_at,
+            trigger_date
+        )
+        VALUES (
+            %s,
+            %s,
+            CURRENT_TIMESTAMP,
+            CURRENT_TIMESTAMP + (%s * INTERVAL '1 second'),
+            CURRENT_DATE
+        )
+        ON CONFLICT (alarm_id, trigger_date)
+        DO UPDATE SET alarm_id = EXCLUDED.alarm_id
+        RETURNING """ + self._returning_columns() + ";"
+
         with self.conn.cursor() as cur:
-            cur.execute(sql, (alarm_id, user_id))
+            cur.execute(sql, (alarm_id, user_id, ring_seconds))
             row = cur.fetchone()
-            self.conn.commit()
 
         return self._row_to_alarm_event(row)
 
     def find_by_id(self, alarm_event_id: int):
         sql = """
         SELECT
-            id,
-            alarm_id,
-            user_id,
-            triggered_at,
-            status,
-            snooze_count,
-            monster_hp,
-            max_monster_hp,
-            failed_attempts,
-            wake_again_at,
-            completed_at
+        """ + self._returning_columns() + """
         FROM alarm_events
         WHERE id = %s;
         """
@@ -72,69 +84,141 @@ class AlarmEventRepository:
 
         return self._row_to_alarm_event(row)
 
-    def set_status(self, alarm_event_id: int, status: str):
+    def find_by_id_for_update(self, alarm_event_id: int):
+        sql = """
+        SELECT
+        """ + self._returning_columns() + """
+        FROM alarm_events
+        WHERE id = %s
+        FOR UPDATE;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (alarm_event_id,))
+            return self._row_to_alarm_event(cur.fetchone())
+
+    def begin_game(self, alarm_event_id: int, user_id: int):
         sql = """
         UPDATE alarm_events
-        SET status = %s
+        SET status = 'in_game'
         WHERE id = %s
-        RETURNING
-            id,
-            alarm_id,
-            user_id,
-            triggered_at,
-            status,
-            snooze_count,
-            monster_hp,
-            max_monster_hp,
-            failed_attempts,
-            wake_again_at,
-            completed_at;
-        """
+          AND user_id = %s
+          AND status = 'triggered'
+          AND ring_deadline_at > CURRENT_TIMESTAMP
+        RETURNING """ + self._returning_columns() + ";"
 
         with self.conn.cursor() as cur:
-            cur.execute(sql, (status, alarm_event_id))
+            cur.execute(sql, (alarm_event_id, user_id))
             row = cur.fetchone()
-            self.conn.commit()
 
         return self._row_to_alarm_event(row)
 
-    def apply_game_result(self, alarm_event_id: int, damage: int, is_success: bool):
+    def record_timeout(
+        self,
+        alarm_event_id: int,
+        user_id: int,
+        snooze_count: int,
+        next_status: str,
+        snooze_minutes: int,
+    ):
         sql = """
         UPDATE alarm_events
         SET
-            monster_hp = GREATEST(monster_hp - %s, 0),
-            failed_attempts = CASE
-                WHEN %s THEN failed_attempts
-                ELSE failed_attempts + 1
-            END,
-            status = CASE
-                WHEN GREATEST(monster_hp - %s, 0) = 0 THEN 'completed'
-                ELSE 'triggered'
+            snooze_count = %s,
+            status = %s,
+            wake_again_at = CASE
+                WHEN %s = 'snoozed'
+                    THEN CURRENT_TIMESTAMP + (%s * INTERVAL '1 minute')
+                ELSE NULL
             END,
             completed_at = CASE
-                WHEN GREATEST(monster_hp - %s, 0) = 0 THEN CURRENT_TIMESTAMP
+                WHEN %s = 'failed' THEN CURRENT_TIMESTAMP
                 ELSE completed_at
             END
         WHERE id = %s
-        RETURNING
-            id,
-            alarm_id,
-            user_id,
-            triggered_at,
-            status,
-            snooze_count,
-            monster_hp,
-            max_monster_hp,
-            failed_attempts,
-            wake_again_at,
-            completed_at;
-        """
+          AND user_id = %s
+          AND status = 'triggered'
+          AND ring_deadline_at <= CURRENT_TIMESTAMP
+        RETURNING """ + self._returning_columns() + ";"
 
-        values = (damage, is_success, damage, damage, alarm_event_id)
+        values = (
+            snooze_count,
+            next_status,
+            next_status,
+            snooze_minutes,
+            next_status,
+            alarm_event_id,
+            user_id,
+        )
+        with self.conn.cursor() as cur:
+            cur.execute(sql, values)
+            row = cur.fetchone()
+
+        return self._row_to_alarm_event(row)
+
+    def wake(self, alarm_event_id: int, user_id: int, ring_seconds: int):
+        sql = """
+        UPDATE alarm_events
+        SET
+            status = 'triggered',
+            ring_started_at = CURRENT_TIMESTAMP,
+            ring_deadline_at = CURRENT_TIMESTAMP + (%s * INTERVAL '1 second'),
+            wake_again_at = NULL
+        WHERE id = %s
+          AND user_id = %s
+          AND status = 'snoozed'
+          AND wake_again_at <= CURRENT_TIMESTAMP
+        RETURNING """ + self._returning_columns() + ";"
+
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (ring_seconds, alarm_event_id, user_id))
+            row = cur.fetchone()
+
+        return self._row_to_alarm_event(row)
+
+    def update_game_result(
+        self,
+        alarm_event_id: int,
+        monster_hp: int,
+        failed_attempts: int,
+        next_status: str,
+        ring_seconds: int,
+    ):
+        sql = """
+        UPDATE alarm_events
+        SET
+            monster_hp = %s,
+            failed_attempts = %s,
+            status = %s,
+            completed_at = CASE
+                WHEN %s IN ('completed', 'failed') THEN CURRENT_TIMESTAMP
+                ELSE completed_at
+            END,
+            ring_started_at = CASE
+                WHEN %s = 'triggered' THEN CURRENT_TIMESTAMP
+                ELSE ring_started_at
+            END,
+            ring_deadline_at = CASE
+                WHEN %s = 'triggered'
+                    THEN CURRENT_TIMESTAMP + (%s * INTERVAL '1 second')
+                ELSE ring_deadline_at
+            END
+        WHERE id = %s
+          AND status = 'in_game'
+        RETURNING """ + self._returning_columns() + ";"
+
+        values = (
+            monster_hp,
+            failed_attempts,
+            next_status,
+            next_status,
+            next_status,
+            next_status,
+            ring_seconds,
+            alarm_event_id,
+        )
 
         with self.conn.cursor() as cur:
             cur.execute(sql, values)
             row = cur.fetchone()
-            self.conn.commit()
 
         return self._row_to_alarm_event(row)

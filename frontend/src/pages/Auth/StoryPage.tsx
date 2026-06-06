@@ -1,12 +1,38 @@
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext'
 
 export default function StoryPage() {
-  const navigate = useNavigate();
+  const navigate = useNavigate()
+  const { user, profile, completeStory } = useAuth()
 
-  const handleStart = () => {
-    localStorage.setItem('hasSeenStory', 'true');
-    navigate('/dashboard');
-  };
+  const [errorMsg, setErrorMsg] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (!user) {
+      navigate('/login')
+      return
+    }
+
+    if (profile?.has_seen_story) {
+      navigate('/dashboard')
+    }
+  }, [user, profile, navigate])
+
+  const handleStart = async () => {
+    setErrorMsg('')
+
+    try {
+      setIsSubmitting(true)
+      await completeStory()
+      navigate('/dashboard')
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : '更新任務狀態失敗')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
 
   return (
     <div style={{ height: '100%', padding: '40px 30px', display: 'flex', flexDirection: 'column', background: 'linear-gradient(to bottom, #020617, #064e3b)' }}>
@@ -17,7 +43,14 @@ export default function StoryPage() {
         <p>唯有修復破碎的記憶，並在聲納引導下逃離這場夢境海溝，現實的大門才會開啟。</p>
         <div style={{ textAlign: 'center', marginTop: '30px', fontSize: '5rem', opacity: 0.3 }}>🦖</div>
       </div>
-      <button className="game-btn" style={{ marginTop: '30px' }} onClick={handleStart}>接受任務 ➔</button>
+
+      {errorMsg && (
+        <p style={{ color: 'var(--danger)', fontSize: '0.85rem', marginTop: '16px' }}>{errorMsg}</p>
+      )}
+
+      <button className="game-btn" style={{ marginTop: '30px' }} onClick={handleStart} disabled={isSubmitting}>
+        {isSubmitting ? '同步任務中...' : '接受任務 ➔'}
+      </button>
     </div>
-  );
+  )
 }

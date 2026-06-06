@@ -1,29 +1,49 @@
-from flask import Blueprint, jsonify
+from flask import Blueprint, request
 
-from db import get_db_connection
-from repositories.user_profile_repository import UserProfileRepository
-from services.profile_service import ProfileService
+from factories.service_factory import create_profile_service
+from services.token_service import get_current_user_id, token_required
+from utils.route_helpers import run_route
+from utils.service_results import status_code_for_result
+
 
 profile_bp = Blueprint("profile", __name__)
 
 
-@profile_bp.route("/<int:user_id>/profile", methods=["GET"])
-def get_profile(user_id):
-    conn = get_db_connection()
-    user_profile_repository = UserProfileRepository(conn)
-    profile_service = ProfileService(user_profile_repository)
-    result = profile_service.get_profile_by_user_id(user_id)
-    conn.close()
+@profile_bp.route("/profile", methods=["GET"])
+@token_required
+def get_profile():
+    return run_route(
+        lambda conn: create_profile_service(conn).get_profile_by_user_id(
+            get_current_user_id()
+        ),
+        status_code_for_result,
+        log_message="Profile lookup failed",
+    )
 
-    return jsonify(result), 200
+
+@profile_bp.route("/profile/story", methods=["PATCH"])
+@token_required
+def complete_story():
+    return run_route(
+        lambda conn: create_profile_service(conn).complete_story(
+            get_current_user_id()
+        ),
+        status_code_for_result,
+        write=True,
+        log_message="Story completion failed",
+    )
 
 
-@profile_bp.route("/<int:user_id>/profile/story", methods=["PATCH"])
-def complete_story(user_id):
-    conn = get_db_connection()
-    user_profile_repository = UserProfileRepository(conn)
-    profile_service = ProfileService(user_profile_repository)
-    result = profile_service.complete_story(user_id)
-    conn.close()
-
-    return jsonify(result), 200
+@profile_bp.route("/profile", methods=["PATCH"])
+@token_required
+def update_profile():
+    data = request.get_json() or {}
+    return run_route(
+        lambda conn: create_profile_service(conn).update_profile(
+            get_current_user_id(),
+            data,
+        ),
+        status_code_for_result,
+        write=True,
+        log_message="Profile update failed",
+    )

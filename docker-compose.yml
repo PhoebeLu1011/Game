@@ -6,6 +6,8 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
       POSTGRES_DB: wakeup_quest
+      TZ: Asia/Taipei
+      PGTZ: Asia/Taipei
     ports:
       - "5432:5432"
     volumes:

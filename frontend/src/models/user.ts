@@ -26,6 +26,7 @@ export interface AuthSuccessResponse {
   message: string
   user: User
   profile: UserProfile
+  access_token: string
 }
 
 export interface AuthErrorResponse {
@@ -34,3 +35,11 @@ export interface AuthErrorResponse {
 }
 
 export type AuthResponse = AuthSuccessResponse | AuthErrorResponse
+
+export interface CurrentSessionSuccessResponse {
+  success: true
+  user: User
+  profile: UserProfile
+}
+
+export type CurrentSessionResponse = CurrentSessionSuccessResponse | AuthErrorResponse

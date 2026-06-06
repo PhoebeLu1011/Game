@@ -1,73 +1,49 @@
 from flask import Blueprint, jsonify, request
 
-from db import get_db_connection
-from repositories.alarm_event_repository import AlarmEventRepository
-from repositories.game_record_repository import GameRecordRepository
-from repositories.maze_game_repository import MazeGameRepository
-from repositories.memory_card_game_repository import MemoryCardGameRepository
-from repositories.user_profile_repository import UserProfileRepository
-from services.game_service import GameService
+from factories.service_factory import create_game_service
+from services.token_service import get_current_user_id, token_required
+from utils.route_helpers import run_route
+from utils.service_results import ErrorCode, failure, status_code_for_result
+
 
 game_bp = Blueprint("game", __name__)
 
 
 @game_bp.route("/start", methods=["POST"])
+@token_required
 def start_game():
     data = request.get_json() or {}
-    alarm_event_id = data.get("alarm_event_id")
-    game_type = data.get("game_type")
+    if data.get("alarm_event_id") is None:
+        return jsonify(
+            failure(ErrorCode.VALIDATION_ERROR, "alarm_event_id is required")
+        ), 400
+    if data.get("game_type") is None:
+        return jsonify(
+            failure(ErrorCode.VALIDATION_ERROR, "game_type is required")
+        ), 400
 
-    if alarm_event_id is None:
-        return jsonify({
-            "success": False,
-            "message": "alarm_event_id is required"
-        }), 400
-
-    if game_type is None:
-        return jsonify({
-            "success": False,
-            "message": "game_type is required"
-        }), 400
-
-    conn = get_db_connection()
-    alarm_event_repository = AlarmEventRepository(conn)
-    game_record_repository = GameRecordRepository(conn)
-    user_profile_repository = UserProfileRepository(conn)
-    memory_card_game_repository = MemoryCardGameRepository(conn)
-    maze_game_repository = MazeGameRepository(conn)
-    game_service = GameService(
-        alarm_event_repository,
-        game_record_repository,
-        user_profile_repository,
-        memory_card_game_repository,
-        maze_game_repository
+    return run_route(
+        lambda conn: create_game_service(conn).start_game(
+            data["alarm_event_id"],
+            data["game_type"],
+            get_current_user_id(),
+        ),
+        lambda result: status_code_for_result(result, 201),
+        write=True,
+        log_message="Game start failed",
     )
-    result = game_service.start_game(alarm_event_id, game_type)
-    conn.close()
-
-    status_code = 201 if result["success"] else 400
-    return jsonify(result), status_code
 
 
 @game_bp.route("/submit", methods=["POST"])
+@token_required
 def submit_challenge():
     data = request.get_json() or {}
-
-    conn = get_db_connection()
-    alarm_event_repository = AlarmEventRepository(conn)
-    game_record_repository = GameRecordRepository(conn)
-    user_profile_repository = UserProfileRepository(conn)
-    memory_card_game_repository = MemoryCardGameRepository(conn)
-    maze_game_repository = MazeGameRepository(conn)
-    game_service = GameService(
-        alarm_event_repository,
-        game_record_repository,
-        user_profile_repository,
-        memory_card_game_repository,
-        maze_game_repository
+    return run_route(
+        lambda conn: create_game_service(conn).submit_challenge(
+            data,
+            get_current_user_id(),
+        ),
+        status_code_for_result,
+        write=True,
+        log_message="Game submission failed",
     )
-    result = game_service.submit_challenge(data)
-    conn.close()
-
-    status_code = 200 if result["success"] else 400
-    return jsonify(result), status_code

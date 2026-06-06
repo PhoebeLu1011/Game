@@ -1,107 +1,105 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, request
 
-from db import get_db_connection
-from repositories.alarm_repository import AlarmRepository
-from services.alarm_service import AlarmService
+from factories.service_factory import create_alarm_service
+from services.token_service import get_current_user_id, token_required
+from utils.route_helpers import run_route
+from utils.service_results import status_code_for_result
+
 
 alarm_bp = Blueprint("alarm", __name__)
 
 
-def _get_alarm_service(conn):
-    alarm_repository = AlarmRepository(conn)
-    return AlarmService(alarm_repository)
-
-
 @alarm_bp.route("", methods=["POST"])
+@token_required
 def create_alarm():
     data = request.get_json() or {}
-    user_id = data.get("user_id")
-
-    if user_id is None:
-        return jsonify({
-            "success": False,
-            "message": "user_id is required"
-        }), 400
-
-    conn = get_db_connection()
-    alarm_service = _get_alarm_service(conn)
-    result = alarm_service.create_alarm(user_id, data)
-    conn.close()
-
-    status_code = 201 if result["success"] else 400
-    return jsonify(result), status_code
+    return run_route(
+        lambda conn: create_alarm_service(conn).create_alarm(
+            get_current_user_id(),
+            data,
+        ),
+        lambda result: status_code_for_result(result, 201),
+        write=True,
+        log_message="Alarm creation failed",
+    )
 
 
 @alarm_bp.route("", methods=["GET"])
+@token_required
 def get_user_alarms():
-    user_id = request.args.get("user_id")
-
-    if user_id is None:
-        return jsonify({
-            "success": False,
-            "message": "user_id is required"
-        }), 400
-
-    conn = get_db_connection()
-    alarm_service = _get_alarm_service(conn)
-    result = alarm_service.get_user_alarms(user_id)
-    conn.close()
-
-    return jsonify(result), 200
+    return run_route(
+        lambda conn: create_alarm_service(conn).get_user_alarms(
+            get_current_user_id()
+        ),
+        status_code_for_result,
+        log_message="Alarm list lookup failed",
+    )
 
 
 @alarm_bp.route("/<int:alarm_id>", methods=["GET"])
+@token_required
 def get_alarm(alarm_id):
-    conn = get_db_connection()
-    alarm_service = _get_alarm_service(conn)
-    result = alarm_service.get_alarm_by_id(alarm_id)
-    conn.close()
-
-    status_code = 200 if result["success"] else 404
-    return jsonify(result), status_code
+    return run_route(
+        lambda conn: create_alarm_service(conn).get_alarm_by_id(
+            alarm_id,
+            get_current_user_id(),
+        ),
+        status_code_for_result,
+        log_message="Alarm lookup failed",
+    )
 
 
 @alarm_bp.route("/<int:alarm_id>", methods=["PUT"])
+@token_required
 def update_alarm(alarm_id):
     data = request.get_json() or {}
-
-    conn = get_db_connection()
-    alarm_service = _get_alarm_service(conn)
-    result = alarm_service.update_alarm(alarm_id, data)
-    conn.close()
-
-    status_code = 200 if result["success"] else 400
-    return jsonify(result), status_code
+    return run_route(
+        lambda conn: create_alarm_service(conn).update_alarm(
+            alarm_id,
+            get_current_user_id(),
+            data,
+        ),
+        status_code_for_result,
+        write=True,
+        log_message="Alarm update failed",
+    )
 
 
 @alarm_bp.route("/<int:alarm_id>", methods=["DELETE"])
+@token_required
 def delete_alarm(alarm_id):
-    conn = get_db_connection()
-    alarm_service = _get_alarm_service(conn)
-    result = alarm_service.delete_alarm(alarm_id)
-    conn.close()
-
-    status_code = 200 if result["success"] else 404
-    return jsonify(result), status_code
+    return run_route(
+        lambda conn: create_alarm_service(conn).delete_alarm(
+            alarm_id,
+            get_current_user_id(),
+        ),
+        status_code_for_result,
+        write=True,
+        log_message="Alarm deletion failed",
+    )
 
 
 @alarm_bp.route("/<int:alarm_id>/activate", methods=["PATCH"])
+@token_required
 def activate_alarm(alarm_id):
-    conn = get_db_connection()
-    alarm_service = _get_alarm_service(conn)
-    result = alarm_service.activate_alarm(alarm_id)
-    conn.close()
-
-    status_code = 200 if result["success"] else 404
-    return jsonify(result), status_code
+    return _set_alarm_active(alarm_id, True)
 
 
 @alarm_bp.route("/<int:alarm_id>/deactivate", methods=["PATCH"])
+@token_required
 def deactivate_alarm(alarm_id):
-    conn = get_db_connection()
-    alarm_service = _get_alarm_service(conn)
-    result = alarm_service.deactivate_alarm(alarm_id)
-    conn.close()
+    return _set_alarm_active(alarm_id, False)
 
-    status_code = 200 if result["success"] else 404
-    return jsonify(result), status_code
+
+def _set_alarm_active(alarm_id, is_active):
+    action = (
+        lambda service: service.activate_alarm(alarm_id, get_current_user_id())
+        if is_active
+        else service.deactivate_alarm(alarm_id, get_current_user_id())
+    )
+    return run_route(
+        lambda conn: action(create_alarm_service(conn)),
+        status_code_for_result,
+        write=True,
+        log_message="Alarm status update failed",
+    )

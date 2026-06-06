@@ -5,5 +5,6 @@ export interface ApiSuccessResponse {
 
 export interface ApiErrorResponse {
   success: false
+  error_code: string
   message: string
 }

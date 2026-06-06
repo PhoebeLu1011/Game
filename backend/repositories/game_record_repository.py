@@ -49,7 +49,6 @@ class GameRecordRepository:
         with self.conn.cursor() as cur:
             cur.execute(sql, (alarm_event_id, user_id, game_type, difficulty))
             row = cur.fetchone()
-            self.conn.commit()
 
         return self._row_to_game_record(row)
 
@@ -77,6 +76,33 @@ class GameRecordRepository:
 
         return self._row_to_game_record(row)
 
+    def find_open_by_alarm_event_id(self, alarm_event_id: int):
+        sql = """
+        SELECT
+            id,
+            alarm_event_id,
+            user_id,
+            game_type,
+            difficulty,
+            score,
+            attempts,
+            is_success,
+            damage,
+            started_at,
+            completed_at
+        FROM game_records
+        WHERE alarm_event_id = %s
+          AND completed_at IS NULL
+        ORDER BY id DESC
+        LIMIT 1;
+        """
+
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (alarm_event_id,))
+            row = cur.fetchone()
+
+        return self._row_to_game_record(row)
+
     def complete(self, game_record_id: int, score: int, attempts: int, is_success: bool, damage: int):
         sql = """
         UPDATE game_records
@@ -87,6 +113,7 @@ class GameRecordRepository:
             damage = %s,
             completed_at = CURRENT_TIMESTAMP
         WHERE id = %s
+          AND completed_at IS NULL
         RETURNING
             id,
             alarm_event_id,
@@ -106,6 +133,5 @@ class GameRecordRepository:
         with self.conn.cursor() as cur:
             cur.execute(sql, values)
             row = cur.fetchone()
-            self.conn.commit()
 
         return self._row_to_game_record(row)

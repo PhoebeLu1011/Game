@@ -100,7 +100,9 @@ User gameplay/profile state.
 - `UserProfile`: exp, level, streak, current difficulty, and story progress.
 - `has_seen_story`: controls whether the user should see the story page after login.
 - `CompleteStoryPayload`: payload shape for marking the story as completed.
+- `UpdateProfilePayload`: editable profile fields; currently only `username`.
 - `UserProfileResponse`: response for profile APIs.
+- `UpdateProfileResponse`: updated public user data and gameplay profile.
 
 `UserProfile` stores app progress. Account identity stays in `User`.
 
@@ -148,6 +150,10 @@ One triggered alarm battle session.
 
 `AlarmEvent` references alarm settings with `alarm_id` and optional `alarm?: Alarm`. It does not extend `Alarm`.
 
+Echo maze submissions include `move_path`. The backend replays every direction
+from the stored maze start position and rejects paths that leave the grid,
+cross walls, or do not match the submitted final position.
+
 ### `gameRecord.ts`
 
 A single game challenge record.
@@ -176,10 +182,12 @@ Use these for UI state. Persisted challenge records should use `GameRecord`.
 
 Alarm sound unlock data.
 
-- `AlarmSound`: sound metadata and required unlock level.
+- `AlarmSound`: sound metadata, required unlock level, and current unlock state.
 - `AlarmSoundListResponse`: response for sound list APIs.
 
 Sound unlock logic should be determined by backend profile/level data.
+Protected audio is available from `/api/alarm-sounds/:id/audio` after backend
+authentication and unlock validation.
 
 ### `index.ts`
 

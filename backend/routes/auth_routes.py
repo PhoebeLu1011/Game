@@ -1,49 +1,49 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request
 
-from db import get_db_connection
+from factories.service_factory import create_auth_service
+from services.token_service import get_current_user_id, token_required
+from utils.route_helpers import run_route
+from utils.service_results import status_code_for_result
 
-from repositories.user_profile_repository import UserProfileRepository
-from repositories.user_repository import UserRepository
-from services.auth_service import AuthService
 
 auth_bp = Blueprint("auth", __name__)
+
 
 @auth_bp.route("/register", methods=["POST"])
 def register():
     data = request.get_json() or {}
-
-    username = data.get("username")
-    email = data.get("email")
-    password = data.get("password")
-
-    conn = get_db_connection()
-    user_repo = UserRepository(conn)
-    user_profile_repo = UserProfileRepository(conn)
-    auth_service = AuthService(user_repo, user_profile_repo)
-
-    result = auth_service.register(username, email, password)
-
-    conn.close()
-
-    status_code = 201 if result["success"] else 400
-    return jsonify(result), status_code
+    return run_route(
+        lambda conn: create_auth_service(conn).register(
+            username=data.get("username"),
+            email=data.get("email"),
+            password=data.get("password"),
+        ),
+        status_code_for_result,
+        write=True,
+        log_message="Auth register failed",
+    )
 
 
 @auth_bp.route("/login", methods=["POST"])
 def login():
     data = request.get_json() or {}
+    return run_route(
+        lambda conn: create_auth_service(conn).login(
+            email=data.get("email"),
+            password=data.get("password"),
+        ),
+        status_code_for_result,
+        log_message="Auth login failed",
+    )
 
-    email = data.get("email")
-    password = data.get("password")
 
-    conn = get_db_connection()
-    user_repo = UserRepository(conn)
-    user_profile_repo = UserProfileRepository(conn)
-    auth_service = AuthService(user_repo, user_profile_repo)
-
-    result = auth_service.login(email, password)
-
-    conn.close()
-
-    status_code = 200 if result["success"] else 401
-    return jsonify(result), status_code
+@auth_bp.route("/me", methods=["GET"])
+@token_required
+def get_current_session():
+    return run_route(
+        lambda conn: create_auth_service(conn).get_current_session(
+            get_current_user_id()
+        ),
+        status_code_for_result,
+        log_message="Auth session lookup failed",
+    )
