@@ -7,13 +7,8 @@ export type {
   AlarmResponse,
   AlarmSuccessResponse,
   CreateAlarmPayload,
-  DailyAlarmPayload,
   GetUserAlarmsParams,
-  OnceAlarmPayload,
-  RepeatType,
   UpdateAlarmPayload,
-  Weekday,
-  WeeklyAlarmPayload,
 } from './alarm'
 
 export type {
@@ -25,8 +20,13 @@ export type {
 
 export type {
   AlarmEvent,
+  AlarmEventDueResponse,
+  AlarmEventDueSuccessResponse,
   AlarmEventErrorResponse,
+  AlarmEventStatusResponse,
+  AlarmEventStatusSuccessResponse,
   AlarmEventStatus,
+  DailyWakeResult,
   SubmitChallengePayload,
   SubmitChallengeResponse,
   SubmitChallengeSuccessResponse,
@@ -86,6 +86,9 @@ export type {
 
 export type {
   CompleteStoryPayload,
+  UpdateProfilePayload,
+  UpdateProfileResponse,
+  UpdateProfileSuccessResponse,
   UserProfile,
   UserProfileErrorResponse,
   UserProfileResponse,

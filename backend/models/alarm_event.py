@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
 
@@ -16,3 +16,6 @@ class AlarmEvent:
     failed_attempts: int = 0
     wake_again_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
+    ring_started_at: Optional[datetime] = None
+    ring_deadline_at: Optional[datetime] = None
+    trigger_date: Optional[date] = None

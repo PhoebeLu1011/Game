@@ -1,40 +1,80 @@
+from serializers import serialize_profile, serialize_user
+from utils.service_results import ErrorCode, failure
+
+
 class ProfileService:
-    def __init__(self, user_profile_repository):
+    def __init__(self, user_repository, user_profile_repository):
+        self.user_repository = user_repository
         self.user_profile_repository = user_profile_repository
 
-    def _profile_to_dict(self, profile):
-        return {
-            "id": profile.id,
-            "user_id": profile.user_id,
-            "exp": profile.exp,
-            "level": profile.level,
-            "streak_count": profile.streak_count,
-            "current_difficulty": profile.current_difficulty,
-            "has_seen_story": profile.has_seen_story,
-            "updated_at": profile.updated_at.isoformat() if profile.updated_at else None
-        }
-
     def get_profile_by_user_id(self, user_id):
+        user = self.user_repository.find_by_id(user_id)
+
+        if user is None:
+            return failure(ErrorCode.NOT_FOUND, "User not found")
+
         profile = self.user_profile_repository.find_by_user_id(user_id)
 
         if profile is None:
-            profile = self.user_profile_repository.create_for_user(user_id)
+            return failure(ErrorCode.NOT_FOUND, "User profile not found")
 
         return {
             "success": True,
-            "profile": self._profile_to_dict(profile)
+            "profile": serialize_profile(profile),
         }
 
     def complete_story(self, user_id):
+        user = self.user_repository.find_by_id(user_id)
+
+        if user is None:
+            return failure(ErrorCode.NOT_FOUND, "User not found")
+
         profile = self.user_profile_repository.find_by_user_id(user_id)
 
         if profile is None:
-            self.user_profile_repository.create_for_user(user_id)
+            return failure(ErrorCode.NOT_FOUND, "User profile not found")
 
         profile = self.user_profile_repository.mark_story_seen(user_id)
+
+        if profile is None:
+            return failure(ErrorCode.CONFLICT, "Failed to update story status")
 
         return {
             "success": True,
             "message": "Story completed successfully",
-            "profile": self._profile_to_dict(profile)
+            "profile": serialize_profile(profile),
+        }
+
+    def update_profile(self, user_id, data):
+        if not isinstance(data, dict) or not isinstance(data.get("username"), str):
+            return failure(ErrorCode.VALIDATION_ERROR, "Username must be a string")
+
+        username = data["username"].strip()
+
+        if not username:
+            return failure(ErrorCode.VALIDATION_ERROR, "Username is required")
+
+        if len(username) > 50:
+            return failure(
+                ErrorCode.VALIDATION_ERROR,
+                "Username must be at most 50 characters",
+            )
+
+        user = self.user_repository.find_by_id(user_id)
+        if user is None:
+            return failure(ErrorCode.NOT_FOUND, "User not found")
+
+        profile = self.user_profile_repository.find_by_user_id(user_id)
+        if profile is None:
+            return failure(ErrorCode.NOT_FOUND, "User profile not found")
+
+        updated_user = self.user_repository.update_username(user_id, username)
+        if updated_user is None:
+            return failure(ErrorCode.CONFLICT, "Failed to update profile")
+
+        return {
+            "success": True,
+            "message": "Profile updated successfully",
+            "user": serialize_user(updated_user),
+            "profile": serialize_profile(profile),
         }

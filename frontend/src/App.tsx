@@ -8,11 +8,15 @@ import MonsterBattle from './pages/Battle/MonsterBattle';
 import MemoryCardGame from './pages/Games/MemoryCardGame';
 import EchoMazeGame from './pages/Games/EchoMazeGame';
 import BattleResult from './pages/Results/BattleResult';
+import { RequireAuth } from './context/RequireAuth';
+import { RequireStoryCompleted } from './context/RequireStoryCompleted';
+import { AlarmMonitor } from './context/AlarmMonitor';
 import './App.css';
 
 function App() {
   return (
     <Router>
+      <AlarmMonitor />
       <div className="app-container">
         <Routes>
           {/* 預設導向登入 */}
@@ -20,13 +24,13 @@ function App() {
           
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/story" element={<StoryPage />} />
-          <Route path="/dashboard" element={<AlarmDashboard />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/battle" element={<MonsterBattle />} />
-          <Route path="/game/memory" element={<MemoryCardGame />} />
-          <Route path="/game/echo" element={<EchoMazeGame />} />
-          <Route path="/result" element={<BattleResult />} />
+          <Route path="/story" element={<RequireAuth><StoryPage /></RequireAuth>} />
+          <Route path="/dashboard" element={<RequireStoryCompleted><AlarmDashboard /></RequireStoryCompleted>} />
+          <Route path="/profile" element={<RequireStoryCompleted><ProfilePage /></RequireStoryCompleted>} />
+          <Route path="/battle" element={<RequireStoryCompleted><MonsterBattle /></RequireStoryCompleted>} />
+          <Route path="/game/memory" element={<RequireStoryCompleted><MemoryCardGame /></RequireStoryCompleted>} />
+          <Route path="/game/echo" element={<RequireStoryCompleted><EchoMazeGame /></RequireStoryCompleted>} />
+          <Route path="/result" element={<RequireStoryCompleted><BattleResult /></RequireStoryCompleted>} />
 
           {/* 若路徑錯誤自動導回登入 */}
           <Route path="*" element={<Navigate to="/login" replace />} />

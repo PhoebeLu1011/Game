@@ -1,9 +1,7 @@
-import type {
-  MemoryCard,
-  MemoryCardDifficultyConfig,
-} from './memoryCard'
+import type { AlarmEvent, DailyWakeResult } from './alarmEvent'
+import type { MemoryCard, MemoryCardConfig } from './memoryCard'
 
-export type GameType = 'echo' | 'memory_card'
+export type GameType = 'memory_card' | 'echo'
 
 export interface GameRecord {
   id: number
@@ -15,7 +13,7 @@ export interface GameRecord {
   attempts: number
   is_success: boolean
   damage: number
-  started_at: string
+  started_at: string | null
   completed_at: string | null
 }
 
@@ -24,12 +22,42 @@ export interface StartGamePayload {
   game_type: GameType
 }
 
+export interface MazePosition {
+  row: number
+  col: number
+}
+
+export interface MazeCell {
+  type: 'wall' | 'path' | 'start' | 'exit'
+  is_revealed: boolean
+}
+
+export interface MazeConfig {
+  difficulty: number
+  maze_type: string
+  rows: number
+  cols: number
+  echo_enabled: boolean
+  visible_radius: number | null
+  time_limit: number
+}
+
+export interface EchoHint {
+  direction: 'up' | 'down' | 'left' | 'right'
+  distance: number
+  intensity: number
+  interval_ms: number
+}
+
 export interface StartGameSuccessResponse {
   success: true
-  message: string
+  message?: string
   game_record: GameRecord
-  memory_card_config?: MemoryCardDifficultyConfig
+  memory_card_config?: MemoryCardConfig
   memory_cards?: MemoryCard[]
+  maze_config?: MazeConfig
+  maze?: { start: MazePosition; exit: MazePosition; grid: MazeCell[][] }
+  echo_hint?: EchoHint | null
 }
 
 export interface GameRecordErrorResponse {
@@ -37,6 +65,14 @@ export interface GameRecordErrorResponse {
   message: string
 }
 
-export type StartGameResponse =
-  | StartGameSuccessResponse
-  | GameRecordErrorResponse
+export type StartGameResponse = StartGameSuccessResponse | GameRecordErrorResponse
+
+export interface SubmitChallengeSuccessResponse {
+  success: true
+  message?: string
+  alarm_event: AlarmEvent
+  game_record: GameRecord
+  reward: DailyWakeResult | null
+}
+
+export type SubmitChallengeResponse = SubmitChallengeSuccessResponse | GameRecordErrorResponse

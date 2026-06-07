@@ -1,8 +1,8 @@
 export interface AlarmSound {
   id: number
   name: string
-  file_path: string
   unlock_level: number
+  is_unlocked: boolean
 }
 
 export interface AlarmSoundListSuccessResponse {
@@ -12,6 +12,7 @@ export interface AlarmSoundListSuccessResponse {
 
 export interface AlarmSoundErrorResponse {
   success: false
+  error_code: string
   message: string
 }
 

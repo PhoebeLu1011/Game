@@ -88,7 +88,6 @@ class MazeGameRepository:
         with self.conn.cursor() as cur:
             cur.execute(sql, values)
             row = cur.fetchone()
-            self.conn.commit()
 
         return self._row_to_maze_game(row)
 
