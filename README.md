@@ -222,7 +222,7 @@ Frontend 使用 React 19、TypeScript、Vite 與 React Router。
 docker compose up -d
 ```
 
-建立.env：
+建立 .env：
 
 ```bash
 DATABASE_URL=postgresql://postgres:password@127.0.0.1:5432/alarm_db
