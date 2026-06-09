@@ -231,8 +231,8 @@ FLASK_APP=app.py
 FLASK_DEBUG=1
 FLASK_ENV=development
 
-SECRET_KEY=g_defense_secret_key_2026
-JWT_SECRET_KEY=g_defense_jwt_secret_0509
+SECRET_KEY=[The Key]
+JWT_SECRET_KEY=[The Key]
 
 FRONTEND_URL=http://localhost:5173
 ```
