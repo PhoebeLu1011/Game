@@ -225,20 +225,15 @@ docker compose up -d
 建立.env：
 
 ```bash
-# 資料庫連線 (這行你之前測過，路徑是對的)
 DATABASE_URL=postgresql://postgres:password@127.0.0.1:5432/alarm_db
 
-# Flask 基本設定
 FLASK_APP=app.py
 FLASK_DEBUG=1
 FLASK_ENV=development
 
-# 密鑰 (非常重要！組長的 auth_service 絕對需要這個來產生登入 Token)
-# 你可以隨便打一串亂碼，但必須存在
 SECRET_KEY=g_defense_secret_key_2026
 JWT_SECRET_KEY=g_defense_jwt_secret_0509
 
-# 如果組長有用到 CORS 限制，有些時候需要補上這個
 FRONTEND_URL=http://localhost:5173
 ```
 
