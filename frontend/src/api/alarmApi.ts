@@ -1,6 +1,7 @@
 import { apiFetch } from './apiClient'
 import type { Alarm, AlarmListResponse, AlarmResponse } from '../models/alarm'
 import type { AlarmEventDueResponse, AlarmEventResponse, AlarmEventStatusResponse } from '../models/alarmEvent'
+import type { AlarmSoundListResponse } from '../models/alarmSound';
 
 export interface CreateAlarmInput {
   alarm_time: string
@@ -85,4 +86,9 @@ export function timeoutAlarmEvent(alarmEventId: number) {
 
 export function wakeAlarmEvent(alarmEventId: number) {
   return updateAlarmEvent(`/alarm-events/${alarmEventId}/wake`)
+}
+
+export async function getAlarmSounds(): Promise<AlarmSoundListResponse> {
+  const data = await apiFetch<AlarmSoundListResponse>('/alarm-sounds');
+  return data;
 }

@@ -9,6 +9,7 @@ from routes.alarm_event_routes import alarm_event_bp
 from routes.game_routes import game_bp
 
 
+
 app = Flask(__name__)
 
 CORS(

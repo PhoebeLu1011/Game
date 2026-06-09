@@ -5,6 +5,7 @@ import {
   startAlarmEvent,
   timeoutAlarmEvent,
   wakeAlarmEvent,
+  getUserAlarms,
 } from '../../api/alarmApi'
 import { startGame } from '../../api/gameApi'
 import type { AlarmEvent } from '../../models/alarmEvent'
@@ -21,9 +22,10 @@ export default function MonsterBattle() {
   const [secondsRemaining, setSecondsRemaining] = useState(0)
   const [error, setError] = useState('')
   const [isStarting, setIsStarting] = useState(false)
+  
+  // 音訊播放控制 - 標準傳統鬧鐘版
   const audioContext = useRef<AudioContext | null>(null)
-  const oscillator = useRef<OscillatorNode | null>(null)
-  const gain = useRef<GainNode | null>(null)
+  const beepIntervalId = useRef<number | null>(null)
   const actionPending = useRef(false)
   const alarmEventId = alarmEvent?.id
 
@@ -32,36 +34,83 @@ export default function MonsterBattle() {
     writeGameStorage(GAME_STORAGE_KEYS.alarmEvent, event)
   }, [])
 
+  // 停止鬧鐘
   const stopRinging = useCallback(() => {
-    try {
-      oscillator.current?.stop()
-    } catch {
-      // The oscillator may already be stopped.
+    if (beepIntervalId.current) {
+      window.clearInterval(beepIntervalId.current)
+      beepIntervalId.current = null
     }
-    oscillator.current = null
-    gain.current?.disconnect()
-    gain.current = null
+    if (audioContext.current) {
+      void audioContext.current.close()
+      audioContext.current = null
+    }
   }, [])
 
+  // 啟動內建標準鬧鐘音效 (經典雙響 逼逼... 逼逼...)
   const startRinging = useCallback(async () => {
-    if (oscillator.current) return
-    const AudioContextConstructor = window.AudioContext
-    if (!AudioContextConstructor) return
+    if (beepIntervalId.current) return
 
-    const context = audioContext.current ?? new AudioContextConstructor()
-    audioContext.current = context
-    await context.resume()
+    try {
+      if (!audioContext.current) {
+        audioContext.current = new (window.AudioContext || (window as any).webkitAudioContext)()
+      }
 
-    const nextOscillator = context.createOscillator()
-    const nextGain = context.createGain()
-    nextOscillator.type = 'square'
-    nextOscillator.frequency.value = 880
-    nextGain.gain.value = 0.12
-    nextOscillator.connect(nextGain).connect(context.destination)
-    nextOscillator.start()
-    oscillator.current = nextOscillator
-    gain.current = nextGain
+      if (audioContext.current.state === 'suspended') {
+        console.warn('等待使用者點擊頁面以開啟音效')
+        return
+      }
+
+      const ctx = audioContext.current;
+
+      // 🔔 每 1 秒重複一次循環 (逼逼 ── 停頓)
+      beepIntervalId.current = window.setInterval(() => {
+        if (!ctx || ctx.state === 'suspended') return
+
+        const now = ctx.currentTime
+        const alarmFrequency = 2300 // 經典電子鬧鐘的高頻率 (2.3kHz)，最能刺激大腦醒來
+
+        // --- 第一聲 「逼」 ---
+        const osc1 = ctx.createOscillator()
+        const gain1 = ctx.createGain()
+        osc1.type = 'sine'
+        osc1.frequency.value = alarmFrequency
+        gain1.gain.setValueAtTime(0.4, now)
+        gain1.gain.setValueAtTime(0.4, now + 0.1) // 響 0.1 秒
+        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.12) // 快速切斷
+        osc1.connect(gain1)
+        gain1.connect(ctx.destination)
+        osc1.start(now)
+        osc1.stop(now + 0.12)
+
+        // --- 第二聲 「逼」 (間隔 0.15 秒後響起)
+        const osc2 = ctx.createOscillator()
+        const gain2 = ctx.createGain()
+        osc2.type = 'sine'
+        osc2.frequency.value = alarmFrequency
+        gain2.gain.setValueAtTime(0.4, now + 0.15)
+        gain2.gain.setValueAtTime(0.4, now + 0.25) // 響 0.1 秒
+        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.27) // 快速切斷
+        osc2.connect(gain2)
+        gain2.connect(ctx.destination)
+        osc2.start(now + 0.15)
+        osc2.stop(now + 0.27)
+
+      }, 1000) 
+
+      console.log("標準鬧鐘音效開始播放")
+    } catch (err) {
+      console.warn('音效啟動失敗，等待使用者點擊頁面', err)
+    }
   }, [])
+
+  const tryResumeAudio = async () => {
+    if (audioContext.current && audioContext.current.state === 'suspended') {
+      await audioContext.current.resume()
+    }
+    if (alarmEvent?.status === 'triggered') {
+      void startRinging()
+    }
+  }
 
   useEffect(() => {
     if (!alarmEventId) {
@@ -90,9 +139,7 @@ export default function MonsterBattle() {
     if (!alarmEvent) return
 
     if (alarmEvent.status === 'triggered') {
-      void startRinging().catch(() => {
-        // Browsers may require a user gesture before audio can start.
-      })
+      void startRinging()
     } else {
       stopRinging()
     }
@@ -121,15 +168,12 @@ export default function MonsterBattle() {
         if (alarmEvent.status === 'triggered') {
           const result = await timeoutAlarmEvent(alarmEvent.id)
           saveEvent(result.alarm_event)
-          if (result.reward) {
-            writeGameStorage(GAME_STORAGE_KEYS.dailyWakeReward, result.reward)
-          }
         } else if (alarmEvent.status === 'snoozed') {
           const result = await wakeAlarmEvent(alarmEvent.id)
           saveEvent(result.alarm_event)
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : '更新鬧鐘狀態失敗')
+        setError('更新鬧鐘狀態失敗')
       } finally {
         actionPending.current = false
       }
@@ -139,7 +183,6 @@ export default function MonsterBattle() {
 
   useEffect(() => () => {
     stopRinging()
-    void audioContext.current?.close()
   }, [stopRinging])
 
   const startBattle = async () => {
@@ -147,7 +190,8 @@ export default function MonsterBattle() {
     setIsStarting(true)
     setError('')
     try {
-      await startRinging()
+      await tryResumeAudio()
+      
       const eventResult = await startAlarmEvent(alarmEvent.id)
       saveEvent(eventResult.alarm_event)
       stopRinging()
@@ -169,7 +213,10 @@ export default function MonsterBattle() {
   const isEnded = alarmEvent.status === 'completed' || alarmEvent.status === 'failed'
 
   return (
-    <div style={{ height: '100%', background: 'linear-gradient(to top, #064e3b, #020617)', padding: '30px', display: 'flex', flexDirection: 'column' }}>
+    <div 
+      style={{ height: '100%', background: 'linear-gradient(to top, #064e3b, #020617)', padding: '30px', display: 'flex', flexDirection: 'column' }}
+      onClick={tryResumeAudio}
+    >
       <div className="hud-label" style={{ color: 'var(--danger)' }}>緊急覺醒指令</div>
       <h1 style={{ fontSize: '2.5rem', color: 'var(--danger)', textShadow: '0 0 20px var(--danger)' }}>
         {alarmEvent.status === 'snoozed' ? 'SNOOZED' : alarmEvent.status === 'failed' ? 'FAILED' : 'WAKE UP'}

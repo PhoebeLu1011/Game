@@ -1,6 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import { getAlarmSounds, getUserAlarms, createAlarm, deleteAlarm } from '../../api/alarmApi'
+import type { AlarmSound } from '../../models/alarmSound'
+import type { Alarm } from '../../models/alarm'
 
 function difficultyLabel(value: number) {
   if (value >= 5) return 'MASTER'
@@ -12,75 +15,153 @@ function difficultyLabel(value: number) {
 
 export default function ProfilePage() {
   const navigate = useNavigate()
-  const { user, profile, logout } = useAuth()
+  const { user, profile, logout, updateProfile, isInitializing } = useAuth()
 
+  const [isEditing, setIsEditing] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [sounds, setSounds] = useState<AlarmSound[]>([])
+  const [isLoadingSounds, setIsLoadingSounds] = useState(true)
+  const [activeAlarm, setActiveAlarm] = useState<Alarm | null>(null)
+
+  // 初始化資料
   useEffect(() => {
+    if (isInitializing) return
     if (!user || !profile) {
       navigate('/login')
+      return
     }
-  }, [user, profile, navigate])
+    setNewName(user.username)
+    
+    const initData = async () => {
+      try {
+        const soundRes = await getAlarmSounds()
+        if (soundRes.success) setSounds(soundRes.alarm_sounds)
 
-  if (!user || !profile) {
-    return null
+        const alarmList = await getUserAlarms()
+        setActiveAlarm(alarmList.find(a => a.is_active) || null)
+      } catch (err) {
+        console.error('Profile Init Error:', err)
+      } finally {
+        setIsLoadingSounds(false)
+      }
+    }
+    initData()
+  }, [user, profile, isInitializing, navigate])
+
+  // 防止渲染時讀取 null 導致崩潰 (解決你收到的錯誤)
+  if (isInitializing || !user || !profile) {
+    return (
+      <div className="h-full flex items-center justify-center bg-[#020617] text-emerald-400">
+        <div className="animate-pulse tracking-widest">CONNECTING TO DATABASE...</div>
+      </div>
+    )
   }
 
-  const expPercent = Math.max(0, Math.min(profile.exp, 100))
+  const handleUpdateName = async () => {
+    if (!newName.trim()) return
+    try {
+      await updateProfile({ username: newName })
+      setIsEditing(false)
+      alert('獵人檔案已更新')
+    } catch (err) {
+      alert('更新失敗')
+    }
+  }
 
-  const handleLogout = () => {
-    logout()
-    navigate('/login')
+  const handleApplySound = async (soundId: number) => {
+    try {
+      if (!activeAlarm) {
+        alert('請先在任務中心啟動一個鬧鐘')
+        return
+      }
+      // 因為組長 API 只有 create，我們採「覆蓋策略」
+      await createAlarm({
+        alarm_time: activeAlarm.alarm_time,
+        label: activeAlarm.label,
+        alarm_sound_id: soundId,
+        is_active: true
+      })
+      alert('音效已套用至當前任務')
+      const updated = await getUserAlarms()
+      setActiveAlarm(updated.find(a => a.is_active) || null)
+    } catch (err) {
+      alert('設定失敗')
+    }
   }
 
   return (
-    <div style={{ height: '100%', padding: '25px', display: 'flex', flexDirection: 'column' }}>
-      <header style={{ marginBottom: '20px' }}>
-        <div className="hud-label">獵人檔案系統</div>
-      </header>
+    <div style={{ height: '100%', padding: '25px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} className="bg-[#020617] text-white">
+      <header className="mb-4"><div className="hud-label">OPERATOR PROFILE</div></header>
 
-      <div className="glass-panel" style={{ textAlign: 'center', marginBottom: '20px' }}>
-        <div style={{ fontSize: '4rem', marginBottom: '10px' }}>🦖</div>
-        <h2 style={{ margin: 0, letterSpacing: '2px', color: 'var(--primary)' }}>{user.username}</h2>
-        <div style={{ color: 'var(--gold)', fontWeight: 'bold' }}>RANK: ELITE (LV.{profile.level})</div>
-        <div style={{ marginTop: '8px', color: 'var(--text-dim)', fontSize: '0.85rem' }}>{user.email}</div>
+      {/* 使用者資訊 */}
+      <div className="glass-panel" style={{ textAlign: 'center', marginBottom: '15px', padding: '15px' }}>
+        <div style={{ fontSize: '2.5rem', marginBottom: '5px' }}>🦖</div>
+        {isEditing ? (
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <input className="input-field" value={newName} onChange={e => setNewName(e.target.value)} style={{ marginBottom: 0, flex: 1 }} />
+            <button className="game-btn" style={{ padding: '8px 12px' }} onClick={handleUpdateName}>💾</button>
+          </div>
+        ) : (
+          <h2 style={{ margin: '5px 0', fontSize: '1.2rem', color: 'var(--primary)' }} onClick={() => setIsEditing(true)}>
+            {user.username} <span style={{ fontSize: '0.7rem', opacity: 0.5 }}>[編輯]</span>
+          </h2>
+        )}
+        <div style={{ color: 'var(--gold)', fontSize: '0.9rem', fontWeight: 'bold' }}>LV.{profile.level} ELITE</div>
       </div>
 
-      <div className="glass-panel" style={{ marginBottom: '20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', marginBottom: '8px' }}>
-          <span>同步進度 (EXP)</span>
-          <span>{profile.exp}</span>
+      {/* 數據 */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '15px' }}>
+        <div className="glass-panel" style={{ padding: '10px', textAlign: 'center' }}>
+          <div className="label-sm">連勝紀錄</div>
+          <div style={{ fontSize: '1.2rem', fontWeight: 'bold', color: 'var(--gold)' }}>{profile.streak_count} 🔥</div>
         </div>
-        <div style={{ height: '10px', background: 'rgba(0,0,0,0.3)', borderRadius: '5px', overflow: 'hidden', border: '1px solid var(--primary)' }}>
-          <div style={{ width: `${expPercent}%`, height: '100%', background: 'linear-gradient(90deg, var(--primary), #a5f3fc)' }} />
-        </div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
-        <div className="glass-panel" style={{ textAlign: 'center' }}>
-          <div className="hud-label">連勝天數</div>
-          <div style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--gold)' }}>{profile.streak_count}</div>
-        </div>
-        <div className="glass-panel" style={{ textAlign: 'center' }}>
-          <div className="hud-label">當前難度</div>
-          <div style={{ fontSize: '1.2rem', fontWeight: 'bold', marginTop: '10px' }}>{difficultyLabel(profile.current_difficulty)}</div>
+        <div className="glass-panel" style={{ padding: '10px', textAlign: 'center' }}>
+          <div className="label-sm">目前難度</div>
+          <div style={{ fontSize: '1rem', fontWeight: 'bold' }}>{difficultyLabel(profile.current_difficulty)}</div>
         </div>
       </div>
 
-      <div className="glass-panel" style={{ marginTop: '15px', fontSize: '0.85rem', color: 'var(--text-dim)' }}>
-        <div>Story 狀態：{profile.has_seen_story ? '已完成初始任務' : '尚未完成初始任務'}</div>
-        <div>最後更新：{profile.updated_at ?? '尚無紀錄'}</div>
+      {/* 音效選擇 (內部滑動) */}
+      <div className="glass-panel" style={{ flex: 1, display: 'flex', flexDirection: 'column', marginBottom: '15px', minHeight: 0 }}>
+        <div className="hud-label" style={{ marginBottom: '10px' }}>音效庫解鎖狀態</div>
+        <div className="custom-scrollbar" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {isLoadingSounds ? <p style={{ fontSize: '0.8rem', color: 'var(--text-dim)' }}>同步中...</p> : sounds.map(sound => {
+            const isUnlocked = profile.level >= sound.unlock_level
+            const isUsing = activeAlarm?.alarm_sound_id === sound.id
+            return (
+              <div key={sound.id} style={{ 
+                padding: '12px', borderRadius: '10px', border: '1px solid',
+                borderColor: isUsing ? 'var(--primary)' : isUnlocked ? 'rgba(16,185,129,0.3)' : '#334155',
+                background: isUsing ? 'rgba(16,185,129,0.2)' : 'rgba(0,0,0,0.2)',
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center', opacity: isUnlocked ? 1 : 0.5
+              }}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 'bold' }}>{sound.name}</span>
+                  {!isUnlocked && <span style={{ fontSize: '0.65rem', color: 'var(--danger)' }}>LV.{sound.unlock_level} 解鎖</span>}
+                </div>
+                {isUnlocked && !isUsing && (
+                  <button className="game-btn" style={{ padding: '4px 10px', fontSize: '0.6rem' }} onClick={() => handleApplySound(sound.id)}>套用</button>
+                )}
+                {isUsing && <span style={{ fontSize: '0.65rem', color: 'var(--primary)' }}>ACTIVE</span>}
+              </div>
+            )
+          })}
+        </div>
       </div>
 
-      <button
-        style={{ marginTop: 'auto', background: 'none', border: '1px solid var(--danger)', color: 'var(--danger)', padding: '12px', borderRadius: '10px', fontWeight: 'bold' }}
-        onClick={handleLogout}
-      >
-        登出
+      <button style={{ background: 'none', border: '1px solid var(--danger)', color: 'var(--danger)', padding: '10px', borderRadius: '10px', fontWeight: 'bold', fontSize: '0.8rem', marginBottom: '15px' }} onClick={logout}>
+        登出系統
       </button>
 
-      <footer style={{ display: 'flex', justifyContent: 'space-around', padding: '15px 0', borderTop: '1px solid rgba(255,255,255,0.1)', marginTop: '20px' }}>
-        <div style={{ color: 'var(--text-dim)', cursor: 'pointer' }} onClick={() => navigate('/dashboard')}>攔截任務</div>
-        <div style={{ color: 'var(--primary)', fontWeight: 'bold' }}>個人檔案</div>
+      <footer style={{ display: 'flex', justifyContent: 'space-around', padding: '10px 0', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+        <div style={{ color: 'var(--text-dim)', cursor: 'pointer', fontSize: '0.9rem' }} onClick={() => navigate('/dashboard')}>任務時間</div>
+        <div style={{ color: 'var(--primary)', fontWeight: 'bold', fontSize: '0.9rem' }}>個人檔案</div>
       </footer>
+
+      <style>{`
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 10px; }
+      `}</style>
     </div>
   )
 }
