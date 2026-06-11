@@ -9,6 +9,7 @@ from repositories.user_repository import UserRepository
 from repositories.user_profile_repository import UserProfileRepository
 from services.alarm_event_service import AlarmEventService
 from services.alarm_service import AlarmService
+from services.alarm_sound_access_policy import AlarmSoundAccessPolicy
 from services.alarm_sound_service import AlarmSoundService
 from services.auth_service import AuthService
 from services.game_service import GameService
@@ -31,17 +32,24 @@ def create_profile_service(conn) -> ProfileService:
 
 
 def create_alarm_service(conn) -> AlarmService:
+    alarm_sound_repository = AlarmSoundRepository(conn)
     return AlarmService(
         AlarmRepository(conn),
-        AlarmSoundRepository(conn),
-        UserProfileRepository(conn),
+        AlarmSoundAccessPolicy(
+            alarm_sound_repository,
+            UserProfileRepository(conn),
+        ),
     )
 
 
 def create_alarm_sound_service(conn) -> AlarmSoundService:
+    alarm_sound_repository = AlarmSoundRepository(conn)
     return AlarmSoundService(
-        AlarmSoundRepository(conn),
-        UserProfileRepository(conn),
+        alarm_sound_repository,
+        AlarmSoundAccessPolicy(
+            alarm_sound_repository,
+            UserProfileRepository(conn),
+        ),
     )
 
 

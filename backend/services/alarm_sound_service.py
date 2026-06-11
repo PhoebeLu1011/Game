@@ -1,16 +1,14 @@
 from serializers import serialize_alarm_sound
-from utils.service_results import ErrorCode, failure
-
-
 class AlarmSoundService:
-    def __init__(self, alarm_sound_repository, user_profile_repository):
+    def __init__(self, alarm_sound_repository, alarm_sound_access_policy):
         self.alarm_sound_repository = alarm_sound_repository
-        self.user_profile_repository = user_profile_repository
+        self.alarm_sound_access_policy = alarm_sound_access_policy
 
     def list_sounds(self, user_id):
-        profile = self.user_profile_repository.find_by_user_id(user_id)
-        if profile is None:
-            return failure(ErrorCode.NOT_FOUND, "User profile not found")
+        profile_result = self.alarm_sound_access_policy.find_profile(user_id)
+        if not profile_result["success"]:
+            return profile_result
+        profile = profile_result["profile"]
 
         return {
             "success": True,
@@ -21,16 +19,15 @@ class AlarmSoundService:
         }
 
     def get_unlocked_sound_file(self, alarm_sound_id, user_id):
-        profile = self.user_profile_repository.find_by_user_id(user_id)
-        if profile is None:
-            return failure(ErrorCode.NOT_FOUND, "User profile not found")
+        sound_result = self.alarm_sound_access_policy.resolve_accessible_sound(
+            alarm_sound_id,
+            user_id,
+        )
+        if not sound_result["success"]:
+            return sound_result
 
-        sound = self.alarm_sound_repository.find_by_id(alarm_sound_id)
-        if sound is None or not sound.is_active:
-            return failure(ErrorCode.NOT_FOUND, "Alarm sound not found")
-        if sound.unlock_level > profile.level:
-            return failure(ErrorCode.FORBIDDEN, "Alarm sound is locked")
-
+        sound = sound_result["alarm_sound"]
+        profile = sound_result["profile"]
         return {
             "success": True,
             "alarm_sound": serialize_alarm_sound(sound, profile.level),

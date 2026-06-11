@@ -6,17 +6,19 @@ class AlarmService:
     def __init__(
         self,
         alarm_repository,
-        alarm_sound_repository,
-        user_profile_repository,
+        alarm_sound_access_policy,
     ):
         self.alarm_repository = alarm_repository
-        self.alarm_sound_repository = alarm_sound_repository
-        self.user_profile_repository = user_profile_repository
+        self.alarm_sound_access_policy = alarm_sound_access_policy
 
     def create_alarm(self, user_id, data):
         if not data.get("alarm_time"):
             return failure(ErrorCode.VALIDATION_ERROR, "alarm_time is required")
-        sound_result = self._resolve_sound(data.get("alarm_sound_id"), user_id)
+        sound_result = self.alarm_sound_access_policy.resolve_accessible_sound(
+            data.get("alarm_sound_id"),
+            user_id,
+            use_default=True,
+        )
         if not sound_result["success"]:
             return sound_result
         alarm_data = {
@@ -47,7 +49,7 @@ class AlarmService:
             return failure(ErrorCode.NOT_FOUND, "Alarm not found")
         if not data.get("alarm_time"):
             return failure(ErrorCode.VALIDATION_ERROR, "alarm_time is required")
-        sound_result = self._resolve_sound(
+        sound_result = self.alarm_sound_access_policy.resolve_accessible_sound(
             data.get("alarm_sound_id", existing_alarm.alarm_sound_id),
             user_id,
         )
@@ -85,19 +87,3 @@ class AlarmService:
             self.alarm_repository.deactivate_all_by_user_id(alarm.user_id)
         alarm = self.alarm_repository.set_active(alarm_id, is_active)
         return {"success": True, "message": "Alarm status updated successfully", "alarm": serialize_alarm(alarm)}
-
-    def _resolve_sound(self, alarm_sound_id, user_id):
-        profile = self.user_profile_repository.find_by_user_id(user_id)
-        if profile is None:
-            return failure(ErrorCode.NOT_FOUND, "User profile not found")
-
-        sound = (
-            self.alarm_sound_repository.find_default()
-            if alarm_sound_id is None
-            else self.alarm_sound_repository.find_by_id(alarm_sound_id)
-        )
-        if sound is None or not sound.is_active:
-            return failure(ErrorCode.NOT_FOUND, "Alarm sound not found")
-        if sound.unlock_level > profile.level:
-            return failure(ErrorCode.FORBIDDEN, "Alarm sound is locked")
-        return {"success": True, "alarm_sound": sound}

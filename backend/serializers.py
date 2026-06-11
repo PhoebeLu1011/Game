@@ -50,6 +50,7 @@ def serialize_alarm_event(alarm_event):
         "id": alarm_event.id,
         "alarm_id": alarm_event.alarm_id,
         "user_id": alarm_event.user_id,
+        "alarm_sound_id": alarm_event.alarm_sound_id,
         "triggered_at": _isoformat(alarm_event.triggered_at),
         "status": alarm_event.status,
         "snooze_count": alarm_event.snooze_count,

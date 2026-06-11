@@ -4,6 +4,7 @@ export interface AlarmEvent {
   id: number
   alarm_id: number
   user_id: number
+  alarm_sound_id: number
   triggered_at: string | null
   status: AlarmEventStatus
   snooze_count: number

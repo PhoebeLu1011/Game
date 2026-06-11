@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from serializers import serialize_alarm_event
-from utils.alarm_rules import MAX_SNOOZE_COUNT, RING_SECONDS, SNOOZE_MINUTES
+from utils.alarm_rules import RING_SECONDS, SNOOZE_MINUTES
 from utils.service_results import ErrorCode, failure
 
 
@@ -48,7 +48,12 @@ class AlarmEventService:
         if not alarm.is_active:
             return failure(ErrorCode.CONFLICT, "Alarm is not active")
 
-        alarm_event = self.alarm_event_repository.create(alarm.id, alarm.user_id, RING_SECONDS)
+        alarm_event = self.alarm_event_repository.get_or_create_daily_event(
+            alarm.id,
+            alarm.user_id,
+            alarm.alarm_sound_id,
+            RING_SECONDS,
+        )
 
         return self._event_result(alarm_event, "Alarm triggered successfully")
 
@@ -60,7 +65,12 @@ class AlarmEventService:
                 "message": "No due alarm",
                 "alarm_event": None,
             }
-        alarm_event = self.alarm_event_repository.create(alarm.id, alarm.user_id, RING_SECONDS)
+        alarm_event = self.alarm_event_repository.get_or_create_daily_event(
+            alarm.id,
+            alarm.user_id,
+            alarm.alarm_sound_id,
+            RING_SECONDS,
+        )
         if alarm_event.status in ("completed", "failed"):
             return {
                 "success": True,
@@ -112,13 +122,12 @@ class AlarmEventService:
                 "Alarm countdown has not expired",
             )
 
-        snooze_count = existing.snooze_count + 1
-        next_status = "failed" if snooze_count >= MAX_SNOOZE_COUNT else "snoozed"
+        existing.apply_timeout()
         alarm_event = self.alarm_event_repository.record_timeout(
             alarm_event_id,
             user_id,
-            snooze_count,
-            next_status,
+            existing.snooze_count,
+            existing.status,
             SNOOZE_MINUTES,
         )
         if alarm_event is None:

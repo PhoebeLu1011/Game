@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS alarm_events (
     id SERIAL PRIMARY KEY,
     alarm_id INTEGER NOT NULL REFERENCES alarms(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    alarm_sound_id INTEGER NOT NULL REFERENCES alarm_sounds(id),
 
     triggered_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     status VARCHAR(20) NOT NULL DEFAULT 'triggered',

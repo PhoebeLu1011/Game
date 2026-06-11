@@ -1,9 +1,10 @@
-import { useMemo, useState, useEffect } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { startGame, submitMemoryCardGame } from '../../api/gameApi'
 import type { GameRecord } from '../../models/gameRecord'
 import type { MemoryCard, MemoryCardConfig } from '../../models/memoryCard'
 import { GAME_STORAGE_KEYS, readGameStorage, writeGameStorage } from '../../utils/gameStorage'
+import { createInitialMemoryCardState, memoryCardReducer } from './memoryCardReducer'
 
 // 引入戰術圖標
 import { 
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react'
 
 // 1. 強化圖標映射：使用極高對比的顏色
-const SYMBOL_MAP: Record<string, { icon: any, color: string }> = {
+const SYMBOL_MAP: Record<string, { icon: ReactNode, color: string }> = {
   symbol_1: { icon: <Zap size={32} />, color: '#facc15' },        // 明亮黃
   symbol_2: { icon: <Shield size={32} />, color: '#38bdf8' },     // 原子藍
   symbol_3: { icon: <Flame size={32} />, color: '#fb923c' },      // 餘燼橘
@@ -34,51 +35,32 @@ export default function MemoryCardGame() {
   const [showStory, setShowStory] = useState(true)
   
   // 資料載入
-  const [cards, setCards] = useState<MemoryCard[]>(() => {
+  const [gameState, dispatch] = useReducer(memoryCardReducer, undefined, () => {
     const savedCards = readGameStorage<MemoryCard[]>(GAME_STORAGE_KEYS.memoryCards)
-    return savedCards?.map(card => ({ ...card, status: 'hidden' as const })) ?? []
+    return createInitialMemoryCardState(savedCards ?? [])
   })
   const [gameRecord] = useState<GameRecord | null>(() => readGameStorage<GameRecord>(GAME_STORAGE_KEYS.gameRecord))
   const [config] = useState<MemoryCardConfig | null>(() => readGameStorage<MemoryCardConfig>(GAME_STORAGE_KEYS.memoryConfig))
-  
-  const [flippedIds, setFlippedIds] = useState<string[]>([])
-  const [matchedPairs, setMatchedPairs] = useState(0)
-  const [moves, setMoves] = useState(0)
-  const [mistakes, setMistakes] = useState(0)
-  const [combo, setCombo] = useState(0)
-  const [maxCombo, setMaxCombo] = useState(0)
-  const [isLocked, setIsLocked] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [timeLeft, setTimeLeft] = useState<number>(config?.time_limit ?? 60)
 
-  // 計時器
-  useEffect(() => {
-    if (showStory || isSubmitting || timeLeft <= 0) return
-    const timer = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(timer)
-          void finishMemoryGame(cards, moves, maxCombo)
-          return 0
-        }
-        return prev - 1
-      })
-    }, 1000)
-    return () => clearInterval(timer)
-  }, [showStory, timeLeft, isSubmitting])
-
   const hpPercent = useMemo(() => {
     if (!config || config.pair_count === 0) return 100
-    return Math.max(50, 100 - (matchedPairs / config.pair_count) * 50)
-  }, [matchedPairs, config])
+    return Math.max(50, 100 - (gameState.matchedPairs / config.pair_count) * 50)
+  }, [gameState.matchedPairs, config])
 
-  const finishMemoryGame = async (nextCards: MemoryCard[], finalMoves: number, finalMaxCombo: number, isFail = false) => {
+  const finishMemoryGame = useCallback(async (
+    nextCards: MemoryCard[],
+    finalMoves: number,
+    finalMaxCombo: number,
+    isFail = false,
+  ) => {
     if (!gameRecord || isSubmitting) return
     setIsSubmitting(true)
     try {
       const completedCardIds = nextCards.filter(c => c.status === 'matched').map(c => c.id)
       const result = await submitMemoryCardGame({
-        game_record_id: gameRecord.id, moves: finalMoves, mistakes, max_combo: finalMaxCombo, completed_card_ids: completedCardIds,
+        game_record_id: gameRecord.id, moves: finalMoves, mistakes: gameState.mistakes, max_combo: finalMaxCombo, completed_card_ids: completedCardIds,
       })
 
       writeGameStorage(GAME_STORAGE_KEYS.alarmEvent, result.alarm_event)
@@ -99,35 +81,42 @@ export default function MemoryCardGame() {
       } else {
         navigate('/result')
       }
-    } catch (err) { navigate('/failed') }
+    } catch { navigate('/failed') }
     finally { setIsSubmitting(false) }
-  }
+  }, [gameRecord, gameState.mistakes, isSubmitting, navigate])
+
+  // 計時器
+  useEffect(() => {
+    if (showStory || isSubmitting || timeLeft <= 0) return
+    const timer = setInterval(() => {
+      setTimeLeft(prev => {
+        if (prev <= 1) {
+          clearInterval(timer)
+          void finishMemoryGame(gameState.cards, gameState.moves, gameState.maxCombo)
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [finishMemoryGame, gameState.cards, gameState.maxCombo, gameState.moves, isSubmitting, showStory, timeLeft])
+
+  useEffect(() => {
+    if (!config || gameState.matchedPairs !== config.pair_count) return
+    const timer = setTimeout(() => {
+      void finishMemoryGame(gameState.cards, gameState.moves, gameState.maxCombo)
+    }, 600)
+    return () => clearTimeout(timer)
+  }, [config, finishMemoryGame, gameState.cards, gameState.matchedPairs, gameState.maxCombo, gameState.moves])
 
   const handleCard = (id: string) => {
-    if (isLocked || flippedIds.length >= 2 || isSubmitting || timeLeft <= 0) return
-    const card = cards.find(c => c.id === id)
+    if (gameState.isLocked || gameState.flippedIds.length >= 2 || isSubmitting || timeLeft <= 0) return
+    const card = gameState.cards.find(c => c.id === id)
     if (!card || card.status !== 'hidden') return
-    if (card.type === 'trap') { setMistakes(prev => prev + 1); setCombo(0); return }
+    dispatch({ type: 'FLIP_CARD', cardId: id })
 
-    const nextCards = cards.map(c => c.id === id ? { ...c, status: 'revealed' as const } : c)
-    const nextFlipped = [...flippedIds, id]
-    setCards(nextCards); setFlippedIds(nextFlipped)
-
-    if (nextFlipped.length === 2) {
-      setIsLocked(true); setMoves(prev => prev + 1)
-      setTimeout(() => {
-        const [id1, id2] = nextFlipped
-        const c1 = nextCards.find(c => c.id === id1); const c2 = nextCards.find(c => c.id === id2)
-        if (c1?.value === c2?.value) {
-          const matchedCards = nextCards.map(c => (c.id === id1 || c.id === id2) ? { ...c, status: 'matched' as const } : c)
-          setCards(matchedCards); setFlippedIds([]); setMatchedPairs(prev => prev + 1); setCombo(prev => prev + 1); setMaxCombo(prev => Math.max(prev, combo + 1)); setIsLocked(false)
-          if (config && matchedPairs + 1 === config.pair_count) {
-            setTimeout(() => void finishMemoryGame(matchedCards, moves + 1, Math.max(maxCombo, combo + 1)), 600)
-          }
-        } else {
-          setMistakes(prev => prev + 1); setCombo(0); setCards(nextCards.map(c => (c.id === id1 || c.id === id2) ? { ...c, status: 'hidden' as const } : c)); setFlippedIds([]); setIsLocked(false)
-        }
-      }, 800)
+    if (card.type !== 'trap' && gameState.flippedIds.length === 1) {
+      setTimeout(() => dispatch({ type: 'RESOLVE_PAIR' }), 800)
     }
   }
 
@@ -168,7 +157,7 @@ export default function MemoryCardGame() {
 
       {/* 4. 遊戲網格 (3D 翻牌結構修正) */}
       <div className="flex-1 grid gap-3 content-center z-10" style={{ gridTemplateColumns: `repeat(${config?.cols || 4}, 1fr)` }}>
-        {cards.map(card => {
+        {gameState.cards.map(card => {
           const symbol = SYMBOL_MAP[card.value] || { icon: <CircleHelp />, color: '#666' };
           return (
             <div 
@@ -199,7 +188,7 @@ export default function MemoryCardGame() {
       {/* 5. 底部按鈕 */}
       <button 
         className="mt-8 border border-red-500/50 text-red-500 py-3 rounded-xl text-xs font-black tracking-[0.2em] hover:bg-red-500/10 active:scale-95 transition-all z-10"
-        onClick={() => void finishMemoryGame(cards, moves, maxCombo, true)}
+        onClick={() => void finishMemoryGame(gameState.cards, gameState.moves, gameState.maxCombo, true)}
       >
         ABORT CHALLENGE
       </button>
