@@ -26,22 +26,22 @@ export default function AlarmDashboard() {
   const [tempLabel, setTempLabel] = useState('')
 
   const [error, setError] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
 
   const loadAlarms = async () => {
-    setIsLoading(true)
     try {
       const data = await getUserAlarms()
       // 依時間排序
       setAlarms(data.sort((a, b) => a.alarm_time.localeCompare(b.alarm_time)))
-    } catch (err) {
+    } catch {
       setError('讀取失敗')
-    } finally {
-      setIsLoading(false)
     }
   }
 
-  useEffect(() => { loadAlarms() }, [])
+  useEffect(() => {
+    getUserAlarms()
+      .then(data => setAlarms(data.sort((a, b) => a.alarm_time.localeCompare(b.alarm_time))))
+      .catch(() => setError('讀取失敗'))
+  }, [])
 
   const handleAdd = async () => {
     setError('')
@@ -54,13 +54,13 @@ export default function AlarmDashboard() {
       setIsModalOpen(false)
       setTempLabel('')
       await loadAlarms()
-    } catch (err) {
+    } catch {
       setError('新增失敗')
     }
   }
 
   const handleDelete = async (id: number) => {
-    try { await deleteAlarm(id); await loadAlarms(); } catch (err) { setError('刪除失敗') }
+    try { await deleteAlarm(id); await loadAlarms(); } catch { setError('刪除失敗') }
   }
 
   const handleToggleActive = async (alarm: Alarm) => {
@@ -68,7 +68,7 @@ export default function AlarmDashboard() {
       if (alarm.is_active) await deactivateAlarm(alarm.id)
       else await activateAlarm(alarm.id)
       await loadAlarms()
-    } catch (err) { setError('更新失敗') }
+    } catch { setError('更新失敗') }
   }
 
   const handleStartBattle = async (alarm: Alarm) => {
@@ -77,7 +77,7 @@ export default function AlarmDashboard() {
       const alarmEvent = await triggerAlarm(alarm.id)
       writeGameStorage(GAME_STORAGE_KEYS.alarmEvent, alarmEvent)
       navigate('/battle')
-    } catch (err) { setError('啟動失敗') }
+    } catch { setError('啟動失敗') }
   }
 
   return (

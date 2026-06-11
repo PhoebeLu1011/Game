@@ -70,20 +70,12 @@ class MemoryCardGameEngine:
 
     def is_success(self, data, memory_card_game):
         completed_card_ids = set(data.get("completed_card_ids"))
-        required_pair_ids = {
-            card["id"]
-            for card in memory_card_game.cards
-            if card["type"] == "pair"
-        }
-        trap_ids = {
-            card["id"]
-            for card in memory_card_game.cards
-            if card["type"] == "trap"
-        }
-        return (
-            required_pair_ids.issubset(completed_card_ids)
-            and completed_card_ids.isdisjoint(trap_ids)
-        )
+        for card in memory_card_game.cards:
+            if card["type"] == "pair" and card["id"] not in completed_card_ids:
+                return False
+            if card["type"] == "trap" and card["id"] in completed_card_ids:
+                return False
+        return True
 
     def calculate_score(self, data, memory_card_game, is_success):
         if not is_success:

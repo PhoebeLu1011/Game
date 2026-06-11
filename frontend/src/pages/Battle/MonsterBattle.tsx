@@ -5,7 +5,7 @@ import {
   startAlarmEvent,
   timeoutAlarmEvent,
   wakeAlarmEvent,
-  getUserAlarms,
+  getAlarmSoundAudio,
 } from '../../api/alarmApi'
 import { startGame } from '../../api/gameApi'
 import type { AlarmEvent } from '../../models/alarmEvent'
@@ -25,17 +25,21 @@ export default function MonsterBattle() {
   
   // 音訊播放控制 - 標準傳統鬧鐘版
   const audioContext = useRef<AudioContext | null>(null)
+  const alarmAudio = useRef<HTMLAudioElement | null>(null)
+  const alarmAudioUrl = useRef<string | null>(null)
   const beepIntervalId = useRef<number | null>(null)
+  const ringingRequestId = useRef(0)
+  const isStartingRinging = useRef(false)
   const actionPending = useRef(false)
   const alarmEventId = alarmEvent?.id
+  const alarmSoundId = alarmEvent?.alarm_sound_id
 
   const saveEvent = useCallback((event: AlarmEvent) => {
     setAlarmEvent(event)
     writeGameStorage(GAME_STORAGE_KEYS.alarmEvent, event)
   }, [])
 
-  // 停止鬧鐘
-  const stopRinging = useCallback(() => {
+  const stopFallbackRinging = useCallback(() => {
     if (beepIntervalId.current) {
       window.clearInterval(beepIntervalId.current)
       beepIntervalId.current = null
@@ -46,13 +50,31 @@ export default function MonsterBattle() {
     }
   }, [])
 
-  // 啟動內建標準鬧鐘音效 (經典雙響 逼逼... 逼逼...)
-  const startRinging = useCallback(async () => {
+  // 停止鬧鐘
+  const stopRinging = useCallback(() => {
+    ringingRequestId.current += 1
+    isStartingRinging.current = false
+    if (alarmAudio.current) {
+      alarmAudio.current.pause()
+      alarmAudio.current.src = ''
+      alarmAudio.current = null
+    }
+    if (alarmAudioUrl.current) {
+      URL.revokeObjectURL(alarmAudioUrl.current)
+      alarmAudioUrl.current = null
+    }
+    stopFallbackRinging()
+  }, [stopFallbackRinging])
+
+  const startFallbackRinging = useCallback(async () => {
     if (beepIntervalId.current) return
 
     try {
       if (!audioContext.current) {
-        audioContext.current = new (window.AudioContext || (window as any).webkitAudioContext)()
+        const AudioContextConstructor = window.AudioContext || (
+          window as typeof window & { webkitAudioContext: typeof AudioContext }
+        ).webkitAudioContext
+        audioContext.current = new AudioContextConstructor()
       }
 
       if (audioContext.current.state === 'suspended') {
@@ -103,7 +125,59 @@ export default function MonsterBattle() {
     }
   }, [])
 
+  // 優先播放鬧鐘選定的音檔；讀取或播放失敗時改播內建逼逼聲。
+  const startRinging = useCallback(async () => {
+    if (alarmAudio.current) {
+      try {
+        await alarmAudio.current.play()
+        return
+      } catch {
+        stopRinging()
+        await startFallbackRinging()
+        return
+      }
+    }
+    if (beepIntervalId.current || isStartingRinging.current || !alarmSoundId) return
+
+    isStartingRinging.current = true
+    const requestId = ringingRequestId.current
+    try {
+      const blob = await getAlarmSoundAudio(alarmSoundId)
+      if (requestId !== ringingRequestId.current) return
+
+      const objectUrl = URL.createObjectURL(blob)
+      const audio = new Audio(objectUrl)
+      audio.loop = true
+      alarmAudioUrl.current = objectUrl
+      alarmAudio.current = audio
+      try {
+        await audio.play()
+        stopFallbackRinging()
+      } catch (err) {
+        console.warn('等待使用者點擊頁面以播放選定鬧鐘音效', err)
+        await startFallbackRinging()
+      }
+    } catch (err) {
+      console.warn('選定鬧鐘音效播放失敗，改用標準逼逼聲', err)
+      if (requestId === ringingRequestId.current) {
+        stopRinging()
+        await startFallbackRinging()
+      }
+    } finally {
+      isStartingRinging.current = false
+    }
+  }, [alarmSoundId, startFallbackRinging, stopFallbackRinging, stopRinging])
+
   const tryResumeAudio = async () => {
+    if (alarmAudio.current) {
+      try {
+        await alarmAudio.current.play()
+        stopFallbackRinging()
+        return
+      } catch {
+        // Continue to the fallback audio below.
+      }
+    }
     if (audioContext.current && audioContext.current.state === 'suspended') {
       await audioContext.current.resume()
     }
@@ -172,7 +246,7 @@ export default function MonsterBattle() {
           const result = await wakeAlarmEvent(alarmEvent.id)
           saveEvent(result.alarm_event)
         }
-      } catch (err) {
+      } catch {
         setError('更新鬧鐘狀態失敗')
       } finally {
         actionPending.current = false

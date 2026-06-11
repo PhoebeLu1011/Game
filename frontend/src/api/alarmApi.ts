@@ -1,4 +1,4 @@
-import { apiFetch } from './apiClient'
+import { API_BASE_URL, AUTH_TOKEN_KEY, apiFetch } from './apiClient'
 import type { Alarm, AlarmListResponse, AlarmResponse } from '../models/alarm'
 import type { AlarmEventDueResponse, AlarmEventResponse, AlarmEventStatusResponse } from '../models/alarmEvent'
 import type { AlarmSoundListResponse } from '../models/alarmSound';
@@ -91,4 +91,18 @@ export function wakeAlarmEvent(alarmEventId: number) {
 export async function getAlarmSounds(): Promise<AlarmSoundListResponse> {
   const data = await apiFetch<AlarmSoundListResponse>('/alarm-sounds');
   return data;
+}
+
+export async function getAlarmSoundAudio(alarmSoundId: number): Promise<Blob> {
+  const token = localStorage.getItem(AUTH_TOKEN_KEY)
+  const response = await fetch(`${API_BASE_URL}/alarm-sounds/${alarmSoundId}/audio`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null)
+    throw new Error(data?.message || `Alarm sound request failed: ${response.status}`)
+  }
+
+  return response.blob()
 }

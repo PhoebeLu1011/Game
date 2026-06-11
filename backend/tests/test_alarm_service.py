@@ -2,6 +2,7 @@ import unittest
 from datetime import time
 from types import SimpleNamespace
 
+from services.alarm_sound_access_policy import AlarmSoundAccessPolicy
 from services.alarm_service import AlarmService
 
 
@@ -47,8 +48,10 @@ class AlarmServiceTest(unittest.TestCase):
         self.alarm_repository = FakeAlarmRepository()
         self.service = AlarmService(
             self.alarm_repository,
-            FakeAlarmSoundRepository(),
-            FakeUserProfileRepository(),
+            AlarmSoundAccessPolicy(
+                FakeAlarmSoundRepository(),
+                FakeUserProfileRepository(),
+            ),
         )
 
     def test_create_uses_default_sound_when_not_selected(self):

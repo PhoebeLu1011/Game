@@ -1,6 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
+from services.alarm_sound_access_policy import AlarmSoundAccessPolicy
 from services.alarm_sound_service import AlarmSoundService
 
 
@@ -16,6 +17,9 @@ class FakeAlarmSoundRepository:
             (sound for sound in self.sounds if sound.id == alarm_sound_id),
             None,
         )
+
+    def find_default(self):
+        return self.sounds[0] if self.sounds else None
 
 
 class FakeUserProfileRepository:
@@ -39,9 +43,11 @@ def create_sound(sound_id, unlock_level):
 class AlarmSoundServiceTest(unittest.TestCase):
     def setUp(self):
         sounds = [create_sound(1, 1), create_sound(2, 4)]
+        sound_repository = FakeAlarmSoundRepository(sounds)
+        profile_repository = FakeUserProfileRepository(level=2)
         self.service = AlarmSoundService(
-            FakeAlarmSoundRepository(sounds),
-            FakeUserProfileRepository(level=2),
+            sound_repository,
+            AlarmSoundAccessPolicy(sound_repository, profile_repository),
         )
 
     def test_list_marks_sounds_by_user_level(self):

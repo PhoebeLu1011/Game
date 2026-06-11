@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { getAlarmSounds, getUserAlarms, createAlarm, deleteAlarm } from '../../api/alarmApi'
+import { getAlarmSounds, getUserAlarms, createAlarm } from '../../api/alarmApi'
 import type { AlarmSound } from '../../models/alarmSound'
 import type { Alarm } from '../../models/alarm'
 
@@ -30,7 +30,6 @@ export default function ProfilePage() {
       navigate('/login')
       return
     }
-    setNewName(user.username)
     
     const initData = async () => {
       try {
@@ -63,9 +62,14 @@ export default function ProfilePage() {
       await updateProfile({ username: newName })
       setIsEditing(false)
       alert('獵人檔案已更新')
-    } catch (err) {
+    } catch {
       alert('更新失敗')
     }
+  }
+
+  const handleStartEditing = () => {
+    setNewName(user.username)
+    setIsEditing(true)
   }
 
   const handleApplySound = async (soundId: number) => {
@@ -84,7 +88,7 @@ export default function ProfilePage() {
       alert('音效已套用至當前任務')
       const updated = await getUserAlarms()
       setActiveAlarm(updated.find(a => a.is_active) || null)
-    } catch (err) {
+    } catch {
       alert('設定失敗')
     }
   }
@@ -99,10 +103,10 @@ export default function ProfilePage() {
         {isEditing ? (
           <div style={{ display: 'flex', gap: '8px' }}>
             <input className="input-field" value={newName} onChange={e => setNewName(e.target.value)} style={{ marginBottom: 0, flex: 1 }} />
-            <button className="game-btn" style={{ padding: '8px 12px' }} onClick={handleUpdateName}>💾</button>
+            <button className="game-btn profile-save-button" type="button" onClick={handleUpdateName}>儲存</button>
           </div>
         ) : (
-          <h2 style={{ margin: '5px 0', fontSize: '1.2rem', color: 'var(--primary)' }} onClick={() => setIsEditing(true)}>
+          <h2 style={{ margin: '5px 0', fontSize: '1.2rem', color: 'var(--primary)' }} onClick={handleStartEditing}>
             {user.username} <span style={{ fontSize: '0.7rem', opacity: 0.5 }}>[編輯]</span>
           </h2>
         )}

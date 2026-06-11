@@ -13,17 +13,18 @@ class AlarmEventRepository:
             id=row[0],
             alarm_id=row[1],
             user_id=row[2],
-            triggered_at=row[3],
-            status=row[4],
-            snooze_count=row[5],
-            monster_hp=row[6],
-            max_monster_hp=row[7],
-            failed_attempts=row[8],
-            wake_again_at=row[9],
-            completed_at=row[10],
-            ring_started_at=row[11],
-            ring_deadline_at=row[12],
-            trigger_date=row[13],
+            alarm_sound_id=row[3],
+            triggered_at=row[4],
+            status=row[5],
+            snooze_count=row[6],
+            monster_hp=row[7],
+            max_monster_hp=row[8],
+            failed_attempts=row[9],
+            wake_again_at=row[10],
+            completed_at=row[11],
+            ring_started_at=row[12],
+            ring_deadline_at=row[13],
+            trigger_date=row[14],
         )
 
     def _returning_columns(self):
@@ -31,6 +32,7 @@ class AlarmEventRepository:
             id,
             alarm_id,
             user_id,
+            alarm_sound_id,
             triggered_at,
             status,
             snooze_count,
@@ -44,16 +46,24 @@ class AlarmEventRepository:
             trigger_date
         """
 
-    def create(self, alarm_id: int, user_id: int, ring_seconds: int):
+    def get_or_create_daily_event(
+        self,
+        alarm_id: int,
+        user_id: int,
+        alarm_sound_id: int,
+        ring_seconds: int,
+    ):
         sql = """
         INSERT INTO alarm_events (
             alarm_id,
             user_id,
+            alarm_sound_id,
             ring_started_at,
             ring_deadline_at,
             trigger_date
         )
         VALUES (
+            %s,
             %s,
             %s,
             CURRENT_TIMESTAMP,
@@ -65,7 +75,7 @@ class AlarmEventRepository:
         RETURNING """ + self._returning_columns() + ";"
 
         with self.conn.cursor() as cur:
-            cur.execute(sql, (alarm_id, user_id, ring_seconds))
+            cur.execute(sql, (alarm_id, user_id, alarm_sound_id, ring_seconds))
             row = cur.fetchone()
 
         return self._row_to_alarm_event(row)

@@ -1,9 +1,8 @@
 import unittest
 from datetime import datetime, timedelta
-from types import SimpleNamespace
 
+from models.alarm_event import AlarmEvent
 from services.alarm_event_service import AlarmEventService
-from services.game_service import GameService
 
 
 class FakeAlarmEventRepository:
@@ -53,6 +52,7 @@ def create_event(**overrides):
         "id": 1,
         "alarm_id": 1,
         "user_id": 1,
+        "alarm_sound_id": 1,
         "status": "triggered",
         "snooze_count": 0,
         "monster_hp": 10,
@@ -66,7 +66,7 @@ def create_event(**overrides):
         "trigger_date": datetime.now().date(),
     }
     values.update(overrides)
-    return SimpleNamespace(**values)
+    return AlarmEvent(**values)
 
 
 class AlarmEventRulesTest(unittest.TestCase):
@@ -89,31 +89,25 @@ class AlarmEventRulesTest(unittest.TestCase):
         self.assertEqual(repository.last_timeout[:2], (2, "failed"))
 
     def test_game_success_with_remaining_hp_stays_in_game(self):
-        repository = FakeAlarmEventRepository(create_event(status="in_game"))
-        service = GameService(repository, None, None, None, None)
+        event = create_event(status="in_game")
 
-        service._apply_game_result(repository.event, damage=5, is_success=True)
+        event.apply_game_result(damage=5, is_success=True)
 
-        self.assertEqual(repository.last_game_result[:3], (5, 0, "in_game"))
-        self.assertEqual(repository.last_game_result[3], 45)
+        self.assertEqual((event.monster_hp, event.failed_attempts, event.status), (5, 0, "in_game"))
 
     def test_game_success_with_zero_hp_completes(self):
-        repository = FakeAlarmEventRepository(create_event(status="in_game", monster_hp=5))
-        service = GameService(repository, None, None, None, None)
+        event = create_event(status="in_game", monster_hp=5)
 
-        service._apply_game_result(repository.event, damage=5, is_success=True)
+        event.apply_game_result(damage=5, is_success=True)
 
-        self.assertEqual(repository.last_game_result[:3], (0, 0, "completed"))
+        self.assertEqual((event.monster_hp, event.failed_attempts, event.status), (0, 0, "completed"))
 
     def test_second_game_failure_fails_event(self):
-        repository = FakeAlarmEventRepository(
-            create_event(status="in_game", failed_attempts=1)
-        )
-        service = GameService(repository, None, None, None, None)
+        event = create_event(status="in_game", failed_attempts=1)
 
-        service._apply_game_result(repository.event, damage=0, is_success=False)
+        event.apply_game_result(damage=0, is_success=False)
 
-        self.assertEqual(repository.last_game_result[:3], (10, 2, "failed"))
+        self.assertEqual((event.monster_hp, event.failed_attempts, event.status), (10, 2, "failed"))
 
 
 if __name__ == "__main__":

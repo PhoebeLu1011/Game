@@ -1,18 +1,15 @@
-import { useRef, useState, useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { submitEchoGame } from '../../api/gameApi'
 import type { AlarmEvent } from '../../models/alarmEvent'
-import type { MazeCell, MazeConfig, MazePosition } from '../../models/gameRecord'
+import type { GameRecord, MazeCell, MazeConfig, MazePosition } from '../../models/gameRecord'
 import { GAME_STORAGE_KEYS, readGameStorage, writeGameStorage } from '../../utils/gameStorage'
-
-// 1. 引入 C 語言編譯出的 WASM 初始化函式
-// @ts-ignore
-import initSonarWasm from '../../utils/sonar_wasm.js';
+import { SonarAudioPlayer } from '../../utils/sonarAudio'
 
 // 引入戰術圖標
 import { 
   Radar, Radio, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, 
-  MapPin, Skull, XCircle, Zap, Radiation 
+  Radiation
 } from 'lucide-react'
 
 const rotationMap = {
@@ -27,17 +24,14 @@ type SavedMaze = { start: MazePosition; exit: MazePosition; grid: MazeCell[][] }
 
 export default function EchoMazeGame() {
   const navigate = useNavigate()
-  const audioCtx = useRef<AudioContext | null>(null)
-  const startedAt = useRef(Date.now())
-
-  // 2. 新增 WASM 模組狀態
-  const [wasmModule, setWasmModule] = useState<any>(null);
+  const sonarAudio = useRef<SonarAudioPlayer | null>(null)
+  const startedAt = useRef<number | null>(null)
 
   // 核心資料
   const [savedMaze] = useState<SavedMaze | null>(() => readGameStorage<SavedMaze>(GAME_STORAGE_KEYS.maze))
   const [grid] = useState<MazeCell[][]>(() => savedMaze?.grid ?? [])
   const [config] = useState<MazeConfig | null>(() => readGameStorage<MazeConfig>(GAME_STORAGE_KEYS.mazeConfig))
-  const [gameRecord] = useState<any>(() => readGameStorage<any>(GAME_STORAGE_KEYS.gameRecord))
+  const [gameRecord] = useState<GameRecord | null>(() => readGameStorage<GameRecord>(GAME_STORAGE_KEYS.gameRecord))
   
   // 遊戲狀態
   const [pos, setPos] = useState<MazePosition>(() => savedMaze?.start ?? { row: 1, col: 1 })
@@ -55,13 +49,71 @@ export default function EchoMazeGame() {
     return savedEvent ? (savedEvent.monster_hp / savedEvent.max_monster_hp) * 100 : 50
   })
 
-  // 3. 組件載入時初始化 C 語言 WASM 引擎
   useEffect(() => {
-    initSonarWasm().then((instance: any) => {
-      setWasmModule(instance);
-      console.log("C Engine Ready");
-    });
-  }, []);
+    const player = new SonarAudioPlayer()
+    sonarAudio.current = player
+    void player.initialize().catch(error => {
+      console.error('Sonar audio initialization failed', error)
+    })
+
+    return () => {
+      player.close()
+      sonarAudio.current = null
+    }
+  }, [])
+
+  const isWalkable = (row: number, col: number) => {
+    const cell = grid[row]?.[col]
+    return cell && cell.type !== 'wall'
+  }
+
+  const triggerSonar = async () => {
+    if (isPinging || !sonarAudio.current) return
+
+    setIsPinging(true)
+    setTimeout(() => setIsPinging(false), 800)
+
+    // 計算距離 (維持原邏輯)
+    let dist = 0;
+    let dr = 0, dc = 0;
+    if (facing === 'up') dr = -1; else if (facing === 'down') dr = 1;
+    else if (facing === 'left') dc = -1; else if (facing === 'right') dc = 1;
+    let cr = pos.row, cc = pos.col;
+    while (isWalkable(cr + dr, cc + dc)) { cr += dr; cc += dc; dist++; }
+
+    try {
+      await sonarAudio.current.play(dist)
+    } catch (error) {
+      console.error('Sonar audio playback failed', error)
+    }
+  }
+
+  const finishMaze = useCallback(async (
+    finalPos: MazePosition,
+    finalMovePath: Direction[],
+    reachedExit = true,
+  ) => {
+    if (!gameRecord || isSubmitting) return
+    setIsSubmitting(true)
+    try {
+      const result = await submitEchoGame({
+        game_record_id: gameRecord.id,
+        moves: finalMovePath.length,
+        move_path: finalMovePath,
+        time_used: Math.floor((Date.now() - (startedAt.current ?? Date.now())) / 1000),
+        reached_exit: reachedExit,
+        final_position: finalPos,
+      })
+      writeGameStorage(GAME_STORAGE_KEYS.alarmEvent, result.alarm_event)
+      
+      if (result.reward) writeGameStorage(GAME_STORAGE_KEYS.dailyWakeReward, result.reward)
+      
+      const alarmEvent = result.alarm_event as AlarmEvent
+      if (alarmEvent.status === 'completed') navigate('/result')
+      else navigate('/failed')
+    } catch { navigate('/failed') }
+    finally { setIsSubmitting(false) }
+  }, [gameRecord, isSubmitting, navigate])
 
   // 計時器邏輯
   useEffect(() => {
@@ -77,105 +129,7 @@ export default function EchoMazeGame() {
       })
     }, 1000)
     return () => clearInterval(timer)
-  }, [showStory, timeLeft, isSubmitting])
-
-  const initAudio = () => {
-    if (!audioCtx.current) {
-      const AudioContextConstructor = window.AudioContext || (window as any).webkitAudioContext
-      audioCtx.current = new AudioContextConstructor()
-    }
-  }
-
-  const isWalkable = (row: number, col: number) => {
-    const cell = grid[row]?.[col]
-    return cell && cell.type !== 'wall'
-  }
-
-  // 4. 修改後的 triggerSonar：呼叫 C 語言引擎產生音訊
-  const triggerSonar = async () => {
-    // 1. 確保音訊環境已啟動
-    if (!audioCtx.current) {
-      audioCtx.current = new (window.AudioContext || (window as any).webkitAudioContext)();
-    }
-    
-    // 瀏覽器安全政策：如果音訊是被掛起的，必須手動恢復
-    if (audioCtx.current.state === 'suspended') {
-      await audioCtx.current.resume();
-    }
-
-    if (isPinging || !wasmModule) {
-      console.log("❌ 模組未就緒或正在 Ping 中", { isPinging, hasWasm: !!wasmModule });
-      return;
-    }
-
-    setIsPinging(true);
-    setTimeout(() => setIsPinging(false), 800);
-
-    // 計算距離 (維持原邏輯)
-    let dist = 0;
-    let dr = 0, dc = 0;
-    if (facing === 'up') dr = -1; else if (facing === 'down') dr = 1;
-    else if (facing === 'left') dc = -1; else if (facing === 'right') dc = 1;
-    let cr = pos.row, cc = pos.col;
-    while (isWalkable(cr + dr, cc + dc)) { cr += dr; cc += dc; dist++; }
-
-    console.log(`📡 偵測方向: ${facing}, 距離: ${dist}`);
-
-    try {
-      // 2. 呼叫 C 語言引擎
-      const delayFactor = 0.4;
-      const bufferPtr = wasmModule._generate_sonar_waveform(dist, delayFactor);
-      
-      if (bufferPtr === 0) {
-        console.error("❌ C 語言記憶體分配失敗 (NULL Pointer)");
-        return;
-      }
-
-      // 3. 提取數據 (44100 * 3 秒)
-      const sampleCount = 44100 * 3;
-      // 重要：重新檢查 module.HEAPF32 是否正確
-      const audioData = new Float32Array(wasmModule.HEAPF32.buffer, bufferPtr, sampleCount);
-
-      // 4. 播放數據
-      const audioBuffer = audioCtx.current.createBuffer(1, sampleCount, 44100);
-      audioBuffer.getChannelData(0).set(audioData);
-
-      const source = audioCtx.current.createBufferSource();
-      source.buffer = audioBuffer;
-      source.connect(audioCtx.current.destination);
-      source.start();
-
-      console.log("🔊 聲音已送往播放器");
-
-      // 5. 釋放 C 記憶體
-      wasmModule._free_buffer(bufferPtr);
-    } catch (error) {
-      console.error("❌ 呼叫 C 引擎出錯:", error);
-    }
-  };
-
-  const finishMaze = async (finalPos: MazePosition, finalMovePath: Direction[], reachedExit = true) => {
-    if (!gameRecord || isSubmitting) return
-    setIsSubmitting(true)
-    try {
-      const result = await submitEchoGame({
-        game_record_id: gameRecord.id,
-        moves: finalMovePath.length,
-        move_path: finalMovePath,
-        time_used: Math.floor((Date.now() - startedAt.current) / 1000),
-        reached_exit: reachedExit,
-        final_position: finalPos,
-      })
-      writeGameStorage(GAME_STORAGE_KEYS.alarmEvent, result.alarm_event)
-      
-      if (result.reward) writeGameStorage(GAME_STORAGE_KEYS.dailyWakeReward, result.reward)
-      
-      const alarmEvent = result.alarm_event as AlarmEvent
-      if (alarmEvent.status === 'completed') navigate('/result')
-      else navigate('/failed')
-    } catch (err) { navigate('/failed') }
-    finally { setIsSubmitting(false) }
-  }
+  }, [showStory, timeLeft, isSubmitting, pos, movePath, finishMaze])
 
   const handleMove = (dr: number, dc: number, moveDir: Direction) => {
     setFacing(moveDir)
@@ -240,7 +194,7 @@ export default function EchoMazeGame() {
         <div className="absolute text-[12rem] opacity-[0.02] pointer-events-none">🦖</div>
         
         <div className="grid gap-0" style={{ gridTemplateColumns: `repeat(${grid[0]?.length || 7}, ${cellSize}px)` }}>
-          {grid.map((row, r) => row.map((cell, c) => (
+          {grid.map((row, r) => row.map((_cell, c) => (
             <div key={`${r}-${c}`} style={{ width: `${cellSize}px`, height: `${cellSize}px` }} className="relative flex items-center justify-center">
               
               {/* EXIT 標示 */}

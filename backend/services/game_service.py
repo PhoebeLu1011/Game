@@ -1,7 +1,7 @@
 from serializers import serialize_alarm_event, serialize_game_record
 from services.maze_game_engine import MazeGameEngine
 from services.memory_card_game_engine import MemoryCardGameEngine
-from utils.alarm_rules import MAX_FAILED_ATTEMPTS, RING_SECONDS
+from utils.alarm_rules import RING_SECONDS
 from utils.service_results import ErrorCode, failure
 
 
@@ -157,7 +157,14 @@ class GameService:
         if completed_record is None:
             return failure(ErrorCode.CONFLICT, "Game record already completed")
 
-        alarm_event = self._apply_game_result(alarm_event, damage, is_success)
+        alarm_event.apply_game_result(damage, is_success)
+        alarm_event = self.alarm_event_repository.update_game_result(
+            alarm_event.id,
+            alarm_event.monster_hp,
+            alarm_event.failed_attempts,
+            alarm_event.status,
+            RING_SECONDS,
+        )
         if alarm_event is None:
             return failure(
                 ErrorCode.CONFLICT,
@@ -172,31 +179,6 @@ class GameService:
             "game_record": serialize_game_record(completed_record),
             "reward": reward,
         }
-
-    def _apply_game_result(self, alarm_event, damage, is_success):
-        monster_hp = max(alarm_event.monster_hp - damage, 0)
-        failed_attempts = (
-            alarm_event.failed_attempts
-            if is_success
-            else alarm_event.failed_attempts + 1
-        )
-
-        if monster_hp == 0:
-            next_status = "completed"
-        elif not is_success and failed_attempts >= MAX_FAILED_ATTEMPTS:
-            next_status = "failed"
-        elif is_success:
-            next_status = "in_game"
-        else:
-            next_status = "triggered"
-
-        return self.alarm_event_repository.update_game_result(
-            alarm_event.id,
-            monster_hp,
-            failed_attempts,
-            next_status,
-            RING_SECONDS,
-        )
 
     @staticmethod
     def _get_game_difficulty(profile):

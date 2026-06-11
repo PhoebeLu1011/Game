@@ -29,6 +29,7 @@ class MemoryCardGameEngineTest(unittest.TestCase):
         )
 
         self.assertTrue(self.engine.is_success({"completed_card_ids": ["a", "b"]}, game))
+        self.assertFalse(self.engine.is_success({"completed_card_ids": ["a"]}, game))
         self.assertFalse(
             self.engine.is_success(
                 {"completed_card_ids": ["a", "b", "trap"]},
