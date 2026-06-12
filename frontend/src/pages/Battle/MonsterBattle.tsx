@@ -23,7 +23,7 @@ export default function MonsterBattle() {
   const [error, setError] = useState('')
   const [isStarting, setIsStarting] = useState(false)
   
-  // 音訊播放控制 - 標準傳統鬧鐘版
+  // 音訊播放控制
   const audioContext = useRef<AudioContext | null>(null)
   const alarmAudio = useRef<HTMLAudioElement | null>(null)
   const alarmAudioUrl = useRef<string | null>(null)
@@ -39,33 +39,42 @@ export default function MonsterBattle() {
     writeGameStorage(GAME_STORAGE_KEYS.alarmEvent, event)
   }, [])
 
+  // 停止備援逼逼聲
   const stopFallbackRinging = useCallback(() => {
     if (beepIntervalId.current) {
       window.clearInterval(beepIntervalId.current)
       beepIntervalId.current = null
     }
     if (audioContext.current) {
-      void audioContext.current.close()
+      // 僅在存在時關閉，避免重複關閉報錯
+      if (audioContext.current.state !== 'closed') {
+        void audioContext.current.close()
+      }
       audioContext.current = null
     }
   }, [])
 
-  // 停止鬧鐘
+  // 核心：停止鬧鐘（包含音樂與逼逼聲）
   const stopRinging = useCallback(() => {
-    ringingRequestId.current += 1
+    ringingRequestId.current += 1 // 增加 ID，讓正在進行中的 async 播放無效化
     isStartingRinging.current = false
+    
     if (alarmAudio.current) {
       alarmAudio.current.pause()
       alarmAudio.current.src = ''
+      alarmAudio.current.load() // 強制重置音訊物件
       alarmAudio.current = null
     }
+    
     if (alarmAudioUrl.current) {
       URL.revokeObjectURL(alarmAudioUrl.current)
       alarmAudioUrl.current = null
     }
+    
     stopFallbackRinging()
   }, [stopFallbackRinging])
 
+  // 播放備援逼逼聲
   const startFallbackRinging = useCallback(async () => {
     if (beepIntervalId.current) return
 
@@ -77,72 +86,62 @@ export default function MonsterBattle() {
         audioContext.current = new AudioContextConstructor()
       }
 
-      if (audioContext.current.state === 'suspended') {
-        console.warn('等待使用者點擊頁面以開啟音效')
-        return
+      const ctx = audioContext.current;
+      if (ctx.state === 'suspended') {
+        await ctx.resume()
       }
 
-      const ctx = audioContext.current;
-
-      // 🔔 每 1 秒重複一次循環 (逼逼 ── 停頓)
       beepIntervalId.current = window.setInterval(() => {
         if (!ctx || ctx.state === 'suspended') return
 
         const now = ctx.currentTime
-        const alarmFrequency = 2300 // 經典電子鬧鐘的高頻率 (2.3kHz)，最能刺激大腦醒來
+        const alarmFrequency = 2300 
 
-        // --- 第一聲 「逼」 ---
         const osc1 = ctx.createOscillator()
         const gain1 = ctx.createGain()
         osc1.type = 'sine'
         osc1.frequency.value = alarmFrequency
         gain1.gain.setValueAtTime(0.4, now)
-        gain1.gain.setValueAtTime(0.4, now + 0.1) // 響 0.1 秒
-        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.12) // 快速切斷
-        osc1.connect(gain1)
-        gain1.connect(ctx.destination)
+        gain1.gain.setValueAtTime(0.4, now + 0.1)
+        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.12)
+        osc1.connect(gain1).connect(ctx.destination)
         osc1.start(now)
         osc1.stop(now + 0.12)
 
-        // --- 第二聲 「逼」 (間隔 0.15 秒後響起)
         const osc2 = ctx.createOscillator()
         const gain2 = ctx.createGain()
         osc2.type = 'sine'
         osc2.frequency.value = alarmFrequency
         gain2.gain.setValueAtTime(0.4, now + 0.15)
-        gain2.gain.setValueAtTime(0.4, now + 0.25) // 響 0.1 秒
-        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.27) // 快速切斷
-        osc2.connect(gain2)
-        gain2.connect(ctx.destination)
+        gain2.gain.setValueAtTime(0.4, now + 0.25)
+        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.27)
+        osc2.connect(gain2).connect(ctx.destination)
         osc2.start(now + 0.15)
         osc2.stop(now + 0.27)
-
       }, 1000) 
-
-      console.log("標準鬧鐘音效開始播放")
     } catch (err) {
-      console.warn('音效啟動失敗，等待使用者點擊頁面', err)
+      console.warn('備援音效啟動失敗', err)
     }
   }, [])
 
-  // 優先播放鬧鐘選定的音檔；讀取或播放失敗時改播內建逼逼聲。
+  // 核心：播放邏輯（優先播放後端音檔，失敗則跳轉備援）
   const startRinging = useCallback(async () => {
-    if (alarmAudio.current) {
-      try {
-        await alarmAudio.current.play()
-        return
-      } catch {
-        stopRinging()
-        await startFallbackRinging()
-        return
-      }
-    }
-    if (beepIntervalId.current || isStartingRinging.current || !alarmSoundId) return
+    // 如果已經在響了，不要重複建立
+    if (alarmAudio.current || beepIntervalId.current) return
 
     isStartingRinging.current = true
     const requestId = ringingRequestId.current
+
     try {
+      // 假如沒有設定音效 ID，直接進備援
+      if (!alarmSoundId) {
+        await startFallbackRinging()
+        return
+      }
+
       const blob = await getAlarmSoundAudio(alarmSoundId)
+      
+      // 如果在抓取過程中，requestId 變了（代表 user 點了開始挑戰），就終止
       if (requestId !== ringingRequestId.current) return
 
       const objectUrl = URL.createObjectURL(blob)
@@ -150,42 +149,38 @@ export default function MonsterBattle() {
       audio.loop = true
       alarmAudioUrl.current = objectUrl
       alarmAudio.current = audio
-      try {
-        await audio.play()
-        stopFallbackRinging()
-      } catch (err) {
-        console.warn('等待使用者點擊頁面以播放選定鬧鐘音效', err)
-        await startFallbackRinging()
-      }
+
+      await audio.play()
+      stopFallbackRinging()
     } catch (err) {
-      console.warn('選定鬧鐘音效播放失敗，改用標準逼逼聲', err)
+      console.warn('音檔播放失敗，切換至逼逼聲', err)
       if (requestId === ringingRequestId.current) {
-        stopRinging()
         await startFallbackRinging()
       }
     } finally {
       isStartingRinging.current = false
     }
-  }, [alarmSoundId, startFallbackRinging, stopFallbackRinging, stopRinging])
+  }, [alarmSoundId, startFallbackRinging, stopFallbackRinging])
 
   const tryResumeAudio = async () => {
+    // 點擊介面時嘗試喚醒所有可能的播放途徑
+    if (audioContext.current && audioContext.current.state === 'suspended') {
+      await audioContext.current.resume()
+    }
     if (alarmAudio.current) {
       try {
         await alarmAudio.current.play()
-        stopFallbackRinging()
-        return
       } catch {
-        // Continue to the fallback audio below.
+        // 音檔失效則進備援
+        await startFallbackRinging()
       }
-    }
-    if (audioContext.current && audioContext.current.state === 'suspended') {
-      await audioContext.current.resume()
     }
     if (alarmEvent?.status === 'triggered') {
       void startRinging()
     }
   }
 
+  // 同步狀態邏輯
   useEffect(() => {
     if (!alarmEventId) {
       navigate('/dashboard')
@@ -205,10 +200,11 @@ export default function MonsterBattle() {
     }
 
     void syncStatus()
-    const syncId = window.setInterval(() => void syncStatus(), 5_000)
+    const syncId = window.setInterval(syncStatus, 5_000)
     return () => window.clearInterval(syncId)
   }, [alarmEventId, navigate, saveEvent])
 
+  // 監聽狀態決定是否響鈴
   useEffect(() => {
     if (!alarmEvent) return
 
@@ -226,9 +222,14 @@ export default function MonsterBattle() {
     }
     tick()
     const tickId = window.setInterval(tick, 1_000)
-    return () => window.clearInterval(tickId)
+    return () => {
+      window.clearInterval(tickId)
+      // 這很重要：切換狀態或換頁時強制閉嘴
+      stopRinging()
+    }
   }, [alarmEvent, startRinging, stopRinging])
 
+  // 處理逾時邏輯
   useEffect(() => {
     if (!alarmEvent || secondsRemaining > 0 || actionPending.current) return
     const deadline = alarmEvent.status === 'snoozed'
@@ -255,6 +256,7 @@ export default function MonsterBattle() {
     void handleDeadline()
   }, [alarmEvent, saveEvent, secondsRemaining])
 
+  // 組件卸載時最後一道防線
   useEffect(() => () => {
     stopRinging()
   }, [stopRinging])
@@ -264,11 +266,11 @@ export default function MonsterBattle() {
     setIsStarting(true)
     setError('')
     try {
-      await tryResumeAudio()
+      // 進入遊戲前，先停止響鈴
+      stopRinging()
       
       const eventResult = await startAlarmEvent(alarmEvent.id)
       saveEvent(eventResult.alarm_event)
-      stopRinging()
 
       const result = await startGame(alarmEvent.id, 'memory_card')
       writeGameStorage(GAME_STORAGE_KEYS.gameRecord, result.game_record)
